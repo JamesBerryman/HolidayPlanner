@@ -430,9 +430,11 @@ test('an old Bookings tab gains the Clash override column without losing rows', 
 });
 
 test('changing hours per day recalculates old bookings instead of keeping 8', () => {
+  // James's allowance is 270.66h. Six weeks booked at 8h, then the day
+  // length changed to 7.4, should show 236.8 booked and 33.86 remaining.
   const app = freshApp();
   setSetting(app, 'Hours per full day', '8');
-  setAllowance(app, 'JB', '270,66');
+  setAllowance(app, 'JB', 270.66);
   const booked = book(app, { person: 'JB', start: '2026-11-02', end: '2026-12-11' });
   assert.equal(booked.bookings.length, 30);
   assert.equal(booked.bookings[0].hours, 8);
