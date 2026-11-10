@@ -78,6 +78,8 @@ The **Year** view is the default. **Month** switches to one month at a time. On 
 
 **Print year** (or Ctrl/Cmd+P while the page is focused) prints the year. Portrait A4 is the default, with the months in three columns and four rows, the same shape as the year on screen. Landscape is the other choice beside the button. The Google page wraps this app in a frame, and printing from inside that frame does not show the calendar, so the button opens a new browser tab and prints from there. Allow pop-ups if the browser asks. The printout has the title, the holiday-year dates, a short line of booked and remaining hours for each person, the legend, and the twelve months. Buttons, the booking form and the upcoming list stay off the paper unless you tick **Include upcoming list**. Colours are kept. A month is not split across two pages.
 
+While the Sheet is loading you see "Loading holidays…". Saving or cancelling shows a short bar at the top and the buttons wait until that finishes.
+
 Tap a working day to book it. You can set an end date to book a range. Weekends and blocked days inside the range are skipped. Half days show as a split cell: left is the morning, right is the afternoon.
 
 Upcoming holiday shows one row per booking, for example `James B · Mon 15 Feb – Fri 19 Feb 2027 · 5 days (37h)`. **Cancel this booking** removes only that block, after asking you to confirm the days and hours. It does not cancel anyone else's holiday, and it does not cancel your other bookings. **Cancel dates** removes just your booked days between two dates, so you can drop the second week of a two-week booking and leave the first week. Open a day on the calendar to cancel that single day.
