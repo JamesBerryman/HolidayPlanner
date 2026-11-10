@@ -41,7 +41,8 @@ function sampleData() {
 }
 
 function pageHtml(data) {
-  const index = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
+  let index = fs.readFileSync(path.join(ROOT, 'Index.html'), 'utf8');
+  index = index.replace(/<\?!=\s*printMode[\s\S]*?\?>/g, 'false');
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   const at = index.lastIndexOf('load();');
   if (at < 0) throw new Error('Could not find load() in Index.html');

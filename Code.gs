@@ -21,9 +21,15 @@ const TYPE_CLOSED = 'Christmas closure';
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']; // Monday down to Sunday
 
-/** Shows the web page. */
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
+/**
+ * Shows the web page.
+ * ?print=1 is the print route. The page still loads inside Google's iframe,
+ * so the button opens a real tab before printing. See printYear in Index.html.
+ */
+function doGet(e) {
+  const page = HtmlService.createTemplateFromFile('Index');
+  page.printMode = !!(e && e.parameter && String(e.parameter.print) === '1');
+  return page.evaluate()
     .setTitle('Office Holiday Planner')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -72,7 +78,7 @@ function setupSheet() {
   ]);
 
   makeSheet_(ss, SHEET_BOOKINGS,
-    ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at'], []);
+    ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at', 'Clash override'], []);
 
   const blank = ss.getSheetByName('Sheet1');
   if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
@@ -177,8 +183,24 @@ function closureDeduction_(settings, keyDates) {
   return { applies: true, days: days, hours: days * settings.hoursFull };
 }
 
+/**
+ * Older Bookings tabs do not have a "Clash override" column.
+ * Add the header on the end. Existing rows are left alone: a blank cell means no.
+ * Opening the page is enough. You do not need to edit the Sheet by hand.
+ */
+function ensureBookingsColumns_(sh) {
+  if (!sh) return;
+  const width = Math.max(sh.getLastColumn(), 1);
+  const headers = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+  while (headers.length && !headers[headers.length - 1]) headers.pop();
+  if (headers.indexOf('Clash override') !== -1) return;
+  sh.getRange(1, headers.length + 1).setNumberFormat('@').setValues([['Clash override']]);
+}
+
 /** Everything the page needs. Called by the web page. */
 function getData() {
+  const bookSh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
+  if (bookSh) ensureBookingsColumns_(bookSh);
   const s = getSettings_();
   const bookings = readTable_(SHEET_BOOKINGS).map(function (b) {
     return {
@@ -188,7 +210,8 @@ function getData() {
       part: String(b['Part']).trim(),
       hours: Number(b['Hours']) || 0,
       note: String(b['Note'] || ''),
-      examOverride: String(b['Exam override']).toUpperCase() === 'TRUE'
+      examOverride: String(b['Exam override']).toUpperCase() === 'TRUE',
+      clashOverride: String(b['Clash override']).toUpperCase() === 'TRUE'
     };
   });
   const keyDates = readTable_(SHEET_DATES).map(function (d) {
@@ -322,12 +345,17 @@ function addDays_(ds, n) {
 
 /**
  * Books holiday. Called by the web page.
- * req = { person:'JB', start:'2027-02-15', end:'2027-02-19', part:'Full'|'AM'|'PM', note:'', examOverride:false }
+ * req = { person:'JB', start:'2027-02-15', end:'2027-02-19', part:'Full'|'AM'|'PM',
+ *         note:'', examOverride:false, clashOverride:false }
  *
  * Weekends, bank holidays and the Christmas closure inside the range are
  * skipped. Closure days are not a clash: both people are meant to be off,
  * and the allowance for that shutdown is taken once for the year
  * (see closureDeduction_), not from these days.
+ *
+ * A normal working day is a clash when the other person is already off for
+ * the same half. That is allowed only if clashOverride is ticked and the
+ * note says who approved it. Booking over your own day is never allowed.
  */
 function bookHoliday(req) {
   const lock = LockService.getScriptLock();
@@ -349,6 +377,7 @@ function bookHoliday(req) {
     const note = String(req.note || '').trim();
     const problems = [];
     const days = [];
+    const clashes = [];
     let examHit = false;
 
     for (let d = start, guard = 0; d <= end && guard < 400; d = addDays_(d, 1), guard++) {
@@ -363,11 +392,12 @@ function bookHoliday(req) {
       if (mine) { problems.push(d + ': you already have this booked.'); continue; }
 
       const other = data.bookings.find(function (b) { return b.person !== person.code && b.date === d && overlaps_(b.part, part); });
-      if (other) {
+      if (other && !req.clashOverride) {
         const o = data.people.find(function (p) { return p.code === other.person; });
         problems.push(d + ': ' + (o ? o.name : other.person) + ' is already off (' + other.part + '), so someone must be in.');
         continue;
       }
+      if (other) clashes.push(d);
 
       const md = d.slice(5);
       if (md >= data.examStart && md <= data.examEnd) examHit = true;
@@ -376,6 +406,7 @@ function bookHoliday(req) {
 
     if (problems.length) throw new Error('Not booked:\n' + problems.join('\n'));
     if (!days.length) throw new Error('There are no working days to book in that range.');
+    if (clashes.length && !note) throw new Error('Please add a note saying who approved you both being off.');
     if (examHit && !req.examOverride) {
       throw new Error('That includes exam season. If it has been agreed, tick "Agreed exception" and add a note.');
     }
@@ -387,10 +418,13 @@ function bookHoliday(req) {
     }
 
     const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    const clashOn = {};
+    clashes.forEach(function (d) { clashOn[d] = true; });
     const rows = days.map(function (d) {
       return [
         Utilities.getUuid().slice(0, 8), person.code, d, part, String(hoursEach), note,
-        (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE', now
+        (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE', now,
+        clashOn[d] ? 'TRUE' : 'FALSE'
       ];
     });
     const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
