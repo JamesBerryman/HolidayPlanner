@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  :root { --bank:#e9d5ff; --school:#bbf7d0; --closed:#fde68a; --exam:#fb923c; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 14px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 6px solid; }
+  .card h2 { margin: 0 0 6px; font-size: 16px; }
+  .stat { display: flex; justify-content: space-between; font-size: 14px; margin: 2px 0; }
+  .stat b { font-size: 16px; }
+  .bar { height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar div { height: 100%; }
+  .who { margin: 14px 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .who button { border: 2px solid; background: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
+  .who button.on { color: #fff; }
+  .nav { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+  .nav h3 { margin: 0; font-size: 18px; }
+  .nav button { border: 0; background: #e2e8f0; border-radius: 8px; padding: 8px 14px; font-size: 16px; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .dow { text-align: center; font-size: 12px; font-weight: 600; color: #64748b; padding: 4px 0; }
+  .day { background: #fff; border-radius: 8px; min-height: 74px; padding: 4px; position: relative; display: flex; flex-direction: column; border: 2px solid transparent; }
+  .day.work { cursor: pointer; }
+  .day.work:hover { border-color: #94a3b8; }
+  .day.weekend { background: #f1f5f9; color: #94a3b8; }
+  .day.empty { background: transparent; }
+  .day.today { border-color: #0f172a; }
+  .day.bank { background: var(--bank); }
+  .day.school { background: var(--school); }
+  .day.closed { background: var(--closed); }
+  .day.exam { box-shadow: inset 0 -3px 0 var(--exam); }
+  .num { font-size: 13px; font-weight: 600; }
+  .lbl { font-size: 10px; line-height: 1.15; color: #334155; margin-top: 2px; overflow: hidden; }
+  .slots { margin-top: auto; display: flex; gap: 2px; height: 16px; }
+  .slot { flex: 1; border-radius: 4px; font-size: 10px; color: #fff; text-align: center; line-height: 16px; font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin: 12px 0; color: #334155; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .list { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-top: 12px; }
+  .list h3 { margin: 0 0 8px; font-size: 16px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; gap: 8px; }
+  .row:last-child { border-bottom: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .x { border: 0; background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 12px; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .overlay.show { display: flex; }
+  .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 380px; }
+  .modal h3 { margin: 0 0 10px; }
+  .modal label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  .modal input, .modal select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+  .modal .chk { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; margin-top: 10px; }
+  .modal .chk input { width: auto; }
+  .examwarn { display: none; background: #fff7ed; border: 1px solid var(--exam); border-radius: 8px; padding: 8px; font-size: 13px; margin-top: 10px; }
+  .btns { display: flex; gap: 8px; margin-top: 14px; }
+  .btns button { flex: 1; padding: 10px; border: 0; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .primary { color: #fff; }
+  .err { color: #b91c1c; font-size: 13px; white-space: pre-line; margin-top: 8px; }
+  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: none; }
+  .existing { font-size: 13px; margin-top: 8px; }
+  @media (max-width: 600px) {
+    .cards { grid-template-columns: 1fr; }
+    .day { min-height: 56px; }
+    .lbl { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Office Holiday Planner</h1>
+  <div class="cards" id="cards">Loading…</div>
+
+  <div class="who" id="who"></div>
+
+  <div class="nav">
+    <button onclick="move(-1)">‹</button>
+    <h3 id="title"></h3>
+    <button onclick="move(1)">›</button>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="list">
+    <h3>Upcoming holiday</h3>
+    <div id="upcoming"></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeForm()">
+  <div class="modal">
+    <h3 id="fTitle">Book holiday</h3>
+    <div class="existing" id="fExisting"></div>
+    <label>From</label>
+    <input type="date" id="fStart" onchange="checkExam()">
+    <label>To</label>
+    <input type="date" id="fEnd" onchange="checkExam()">
+    <label>Each day</label>
+    <select id="fPart" onchange="showHours()">
+      <option value="Full">Full day</option>
+      <option value="AM">Morning (half day)</option>
+      <option value="PM">Afternoon (half day)</option>
+    </select>
+    <label>Note (optional)</label>
+    <input type="text" id="fNote" placeholder="e.g. Dentist, trip away">
+    <div class="examwarn" id="fExam">
+      These dates fall in exam season. Holiday then needs to be arranged first.
+      <div class="chk"><input type="checkbox" id="fOverride"> Agreed exception (say who agreed it in the note)</div>
+    </div>
+    <div class="err" id="fErr"></div>
+    <div class="btns">
+      <button onclick="closeForm()" style="background:#e2e8f0">Cancel</button>
+      <button class="primary" id="fGo" onclick="submitForm()">Book</button>
+    </div>
+  </div>
+</div>
+<div class="msg" id="msg"></div>
+
+<script>
+  var D = null, view = null;
+  var me = localStorage.getItem('hp_me') || 'JB';
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function key(y, m, d) { return y + '-' + pad(m + 1) + '-' + pad(d); }
+  function nice(ds) {
+    var p = ds.split('-').map(Number);
+    var d = new Date(p[0], p[1] - 1, p[2]);
+    return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function hrs(h) { return (Math.round(h * 10) / 10) + 'h'; }
+  function days(h) { return Math.round(h / D.hoursFull * 10) / 10; }
+  function person(code) { return D.people.filter(function (p) { return p.code === code; })[0] || { name: code, colour: '#64748b' }; }
+  function keyDatesOn(ds) { return D.keyDates.filter(function (k) { return ds >= k.start && ds <= k.end; }); }
+  function inExam(ds) { var md = ds.slice(5); return md >= D.examStart && md <= D.examEnd; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function toast(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; setTimeout(function () { m.style.display = 'none'; }, 2500); }
+  function fail(e) { document.getElementById('cards').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; }
+
+  function load() {
+    google.script.run.withSuccessHandler(function (r) {
+      D = r;
+      if (!D.people.some(function (p) { return p.code === me; }) && D.people.length) me = D.people[0].code;
+      if (!view) { var t = D.today.split('-').map(Number); view = { y: t[0], m: t[1] - 1 }; }
+      render();
+    }).withFailureHandler(fail).getData();
+  }
+
+  function move(n) { view.m += n; if (view.m < 0) { view.m = 11; view.y--; } if (view.m > 11) { view.m = 0; view.y++; } renderCal(); }
+  function setMe(c) { me = c; localStorage.setItem('hp_me', c); renderWho(); }
+
+  function render() { renderCards(); renderWho(); renderCal(); renderLegend(); renderUpcoming(); }
+
+  function renderCards() {
+    document.getElementById('cards').innerHTML = D.people.map(function (p) {
+      var pct = p.allowance ? Math.min(100, p.booked / p.allowance * 100) : 0;
+      return '<div class="card" style="border-color:' + p.colour + '">' +
+        '<h2>' + esc(p.name) + '</h2>' +
+        '<div class="stat"><span>Booked</span><b>' + hrs(p.booked) + ' (' + days(p.booked) + ' days)</b></div>' +
+        '<div class="stat"><span>Remaining</span><b>' + hrs(p.remaining) + ' (' + days(p.remaining) + ' days)</b></div>' +
+        '<div class="stat" style="color:#64748b"><span>Allowance</span><span>' + hrs(p.allowance) + '</span></div>' +
+        '<div class="bar"><div style="width:' + pct + '%;background:' + p.colour + '"></div></div></div>';
+    }).join('');
+  }
+
+  function renderWho() {
+    document.getElementById('who').innerHTML = '<span>Booking as:</span>' + D.people.map(function (p) {
+      var on = p.code === me;
+      return '<button class="' + (on ? 'on' : '') + '" style="border-color:' + p.colour + ';' + (on ? 'background:' + p.colour : 'color:' + p.colour) + '" onclick="setMe(\'' + p.code + '\')">' + esc(p.name) + '</button>';
+    }).join('');
+  }
+
+  function renderCal() {
+    document.getElementById('title').textContent = MONTHS[view.m] + ' ' + view.y;
+    var html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function (d) { return '<div class="dow">' + d + '</div>'; }).join('');
+    var first = new Date(view.y, view.m, 1);
+    var offset = (first.getDay() + 6) % 7;
+    var count = new Date(view.y, view.m + 1, 0).getDate();
+    for (var i = 0; i < offset; i++) html += '<div class="day empty"></div>';
+    for (var d = 1; d <= count; d++) {
+      var ds = key(view.y, view.m, d);
+      var dow = new Date(view.y, view.m, d).getDay();
+      var weekend = dow === 0 || dow === 6;
+      var kd = keyDatesOn(ds);
+      var cls = ['day'];
+      var bank = kd.filter(function (k) { return k.type === 'Bank holiday'; })[0];
+      var closed = kd.filter(function (k) { return k.type === 'Christmas closure'; })[0];
+      var school = kd.filter(function (k) { return k.type === 'School holiday'; })[0];
+      if (weekend) cls.push('weekend');
+      else if (bank) cls.push('bank');
+      else if (closed) cls.push('closed');
+      else if (school) cls.push('school');
+      var bookable = !weekend && !bank && !closed;
+      if (bookable) cls.push('work');
+      if (!weekend && inExam(ds)) cls.push('exam');
+      if (ds === D.today) cls.push('today');
+      var label = (!weekend && (bank || closed || school)) ? (bank || closed || school).name : '';
+
+      var slots = '';
+      if (bookable) {
+        var b = D.bookings.filter(function (x) { return x.date === ds; });
+        var am = b.filter(function (x) { return x.part === 'Full' || x.part === 'AM'; })[0];
+        var pm = b.filter(function (x) { return x.part === 'Full' || x.part === 'PM'; })[0];
+        if (am || pm) {
+          slots = '<div class="slots">' +
+            '<div class="slot" style="background:' + (am ? person(am.person).colour : 'transparent') + '">' + (am ? am.person : '') + '</div>' +
+            '<div class="slot" style="background:' + (pm ? person(pm.person).colour : 'transparent') + '">' + (pm ? pm.person : '') + '</div></div>';
+        }
+      }
+      html += '<div class="' + cls.join(' ') + '"' + (bookable ? ' onclick="openForm(\'' + ds + '\')"' : '') + ' title="' + esc(label) + '">' +
+        '<div class="num">' + d + '</div>' + (label ? '<div class="lbl">' + esc(label) + '</div>' : '') + slots + '</div>';
+    }
+    document.getElementById('grid').innerHTML = html;
+  }
+
+  function renderLegend() {
+    var items = D.people.map(function (p) { return '<span><i class="sw" style="background:' + p.colour + '"></i>' + esc(p.name) + '</span>'; });
+    items.push('<span><i class="sw" style="background:var(--school)"></i>Half term / school holiday</span>');
+    items.push('<span><i class="sw" style="background:var(--bank)"></i>Bank holiday</span>');
+    items.push('<span><i class="sw" style="background:var(--closed)"></i>Christmas closure</span>');
+    items.push('<span><i class="sw" style="background:var(--exam)"></i>Exam season (orange line)</span>');
+    items.push('<span>Left half = morning, right half = afternoon</span>');
+    document.getElementById('legend').innerHTML = items.join('');
+  }
+
+  function renderUpcoming() {
+    var list = D.bookings.filter(function (b) { return b.date >= D.today; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    document.getElementById('upcoming').innerHTML = list.length ? list.map(bookingRow).join('') : '<div style="color:#64748b;font-size:14px">Nothing booked yet.</div>';
+  }
+
+  function bookingRow(b) {
+    var p = person(b.person);
+    var part = b.part === 'Full' ? 'Full day' : b.part === 'AM' ? 'Morning' : 'Afternoon';
+    return '<div class="row"><span><i class="dot" style="background:' + p.colour + '"></i>' + esc(p.name) + ' · ' + nice(b.date) + ' · ' + part +
+      (b.note ? ' · <span style="color:#64748b">' + esc(b.note) + '</span>' : '') + '</span>' +
+      '<button class="x" onclick="cancel(\'' + b.id + '\')">Cancel</button></div>';
+  }
+
+  function openForm(ds) {
+    var p = person(me);
+    document.getElementById('fTitle').textContent = 'Book holiday for ' + p.name;
+    document.getElementById('fGo').style.background = p.colour;
+    document.getElementById('fStart').value = ds;
+    document.getElementById('fEnd').value = ds;
+    document.getElementById('fPart').value = 'Full';
+    document.getElementById('fNote').value = '';
+    document.getElementById('fOverride').checked = false;
+    document.getElementById('fErr').textContent = '';
+    var existing = D.bookings.filter(function (b) { return b.date === ds; });
+    document.getElementById('fExisting').innerHTML = existing.length ? '<b>Already booked that day:</b>' + existing.map(bookingRow).join('') : '';
+    checkExam();
+    document.getElementById('overlay').classList.add('show');
+  }
+  function closeForm() { document.getElementById('overlay').classList.remove('show'); }
+  function showHours() {}
+
+  function checkExam() {
+    var s = document.getElementById('fStart').value, e = document.getElementById('fEnd').value || s;
+    var hit = false;
+    if (s) {
+      var d = new Date(s + 'T12:00:00'), end = new Date(e + 'T12:00:00');
+      for (var i = 0; d <= end && i < 400; i++) {
+        var ds = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        if (inExam(ds)) { hit = true; break; }
+        d.setDate(d.getDate() + 1);
+      }
+    }
+    document.getElementById('fExam').style.display = hit ? 'block' : 'none';
+  }
+
+  function submitForm() {
+    var btn = document.getElementById('fGo');
+    btn.disabled = true; btn.textContent = 'Booking…';
+    document.getElementById('fErr').textContent = '';
+    google.script.run.withSuccessHandler(function (r) {
+      D = r; btn.disabled = false; btn.textContent = 'Book'; closeForm(); render(); toast('Booked');
+    }).withFailureHandler(function (e) {
+      btn.disabled = false; btn.textContent = 'Book';
+      document.getElementById('fErr').textContent = String(e.message || e).replace(/^Error:\s*/, '');
+    }).bookHoliday({
+      person: me,
+      start: document.getElementById('fStart').value,
+      end: document.getElementById('fEnd').value,
+      part: document.getElementById('fPart').value,
+      note: document.getElementById('fNote').value,
+      examOverride: document.getElementById('fOverride').checked
+    });
+  }
+
+  function cancel(id) {
+    if (!confirm('Cancel this booked day?')) return;
+    google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { alert(e.message || e); }).cancelBooking(id);
+  }
+
+  load();
+</script>
+</body>
+</html>
