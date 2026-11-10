@@ -178,6 +178,11 @@
   .sw.split-sw b, .sw.both-sw b { flex: 1; height: 100%; }
   .list { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-top: 12px; }
   .list h3 { margin: 0 0 8px; font-size: 16px; }
+  .cancel-dates { margin-top: 14px; padding-top: 10px; border-top: 1px solid #e2e8f0; }
+  .cancel-dates h3 { margin-bottom: 4px; }
+  .cancel-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+  .cancel-row label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
+  .cancel-row input { font-size: 16px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
   .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; gap: 8px; }
   .row:last-child { border-bottom: 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
@@ -221,38 +226,43 @@
   }
 </style>
 <style id="printStyle" media="print">
-  /* Paper layout. Also copied into the print tab as normal CSS, because the
-     Apps Script page lives in an iframe and window.print() there is unreliable. */
-  @page { size: A4 landscape; margin: 6mm; }
+  /* Portrait A4 by default, three months across and four down, like the
+     council poster. Landscape is the print-landscape class. This block is
+     also copied into the print tab, because the Apps Script iframe cannot
+     print itself. */
+  @page { size: A4 portrait; margin: 6mm; }
+  @page landscapeSheet { size: A4 landscape; margin: 6mm; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   html, body { background: #fff !important; margin: 0; color: #0f172a; }
+  body.print-landscape { page: landscapeSheet; }
   .wrap { max-width: none !important; padding: 0 !important; }
   .no-print, .overlay, .msg, .x { display: none !important; }
   .print-only { display: block !important; }
-  .print-head { margin: 0 0 3mm; }
-  .print-head h1 { font-size: 14pt; margin: 0; }
-  .print-head p { margin: 1px 0; font-size: 9pt; }
+  .print-head { margin: 0 0 2mm; }
+  .print-head h1 { font-size: 13pt; margin: 0; }
+  .print-head p { margin: 0; font-size: 8pt; }
   .legend {
     box-shadow: none !important;
-    padding: 0 0 2mm !important;
-    margin: 0 0 2mm !important;
-    font-size: 8pt !important;
-    gap: 2mm 4mm !important;
+    padding: 0 0 1.5mm !important;
+    margin: 0 0 1.5mm !important;
+    font-size: 7pt !important;
+    gap: 1mm 3mm !important;
     background: transparent !important;
   }
   .yeargrid {
     display: grid !important;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 2mm !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 1.6mm !important;
   }
+  body.print-landscape .yeargrid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
   .month { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; }
-  .mh { font-size: 8pt; padding: 1mm 2mm; letter-spacing: .04em; }
-  .mgrid { gap: 0.4mm; padding: 0.6mm; }
-  .yc { min-height: 0 !important; border-radius: 0.4mm; }
-  .num { font-size: 7pt; padding: 0 0.4mm; }
-  .yl { font-size: 6.5pt; }
+  .mh { font-size: 7.5pt; padding: 0.7mm 1mm; letter-spacing: .03em; }
+  .mgrid { gap: 0.3mm; padding: 0.4mm; }
+  .yc { min-height: 0 !important; border-radius: 0.3mm; }
+  .num { font-size: 6.5pt; padding: 0 0.3mm; }
+  .yl { font-size: 6pt; }
   .foot { min-height: 0; }
-  .foot i { font-size: 5.5pt; line-height: 1.3; }
+  .foot i { font-size: 5pt; line-height: 1.25; }
   .list { break-before: page; page-break-before: always; box-shadow: none !important; }
 </style>
 </head>
@@ -275,6 +285,10 @@
       <button type="button" id="modeMonth" onclick="setMode('month')">Month</button>
     </div>
     <button type="button" class="print-btn no-print" onclick="printYear()">Print year</button>
+    <div class="toggle no-print" role="group" aria-label="Paper direction">
+      <button type="button" id="orientPortrait" onclick="setPrintOrient('portrait')">Portrait</button>
+      <button type="button" id="orientLandscape" onclick="setPrintOrient('landscape')">Landscape</button>
+    </div>
     <label class="print-opt no-print"><input type="checkbox" id="printList" onchange="syncPrintList()"> Include upcoming list</label>
     <div class="nav no-print">
       <button type="button" id="prev" onclick="move(-1)" aria-label="Previous month">‹</button>
@@ -289,6 +303,15 @@
   <div class="list no-print">
     <h3>Upcoming holiday</h3>
     <div id="upcoming"></div>
+    <div class="cancel-dates">
+      <h3>Cancel dates</h3>
+      <p class="hint">Removes booked days for the person selected above, even if they are only part of a longer booking. The other days stay.</p>
+      <div class="cancel-row">
+        <label>From <input type="date" id="cStart"></label>
+        <label>To <input type="date" id="cEnd"></label>
+        <button type="button" class="x" onclick="cancelDates()">Cancel dates</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -331,9 +354,12 @@
   var PRINT_MODE = <?!= printMode ? 'true' : 'false' ?>;
   var me = 'JB';
   var mode = 'year';
+  var printOrient = 'portrait';
   try { me = localStorage.getItem('hp_me') || 'JB'; } catch (e) {}
   try { mode = localStorage.getItem('hp_mode') || 'year'; } catch (e) {}
+  try { printOrient = localStorage.getItem('hp_print_orient') || 'portrait'; } catch (e) {}
   if (mode !== 'month') mode = 'year';
+  if (printOrient !== 'landscape') printOrient = 'portrait';
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var DOW_NAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -351,7 +377,8 @@
   }
   function hrs(h) {
     var n = Math.round(Number(h) * 100) / 100;
-    return n + 'h';
+    if (!isFinite(n)) n = 0;
+    return n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + 'h';
   }
   function dayCount(h) { return Math.round(h / D.hoursFull * 10) / 10; }
   function dayWord(n) {
@@ -663,14 +690,63 @@
     document.getElementById('legend').innerHTML = items.join('');
   }
 
+  function dayHeading(ds, withYear) {
+    var p = ds.split('-').map(Number);
+    var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
+    var text = names[dow] + ' ' + p[2] + ' ' + SHORT[p[1] - 1];
+    if (withYear) text += ' ' + p[0];
+    return text;
+  }
+
+  function bookingGroups(rows) {
+    var map = {};
+    var order = [];
+    rows.forEach(function (b) {
+      var key = b.groupId || b.id;
+      if (!map[key]) { map[key] = []; order.push(key); }
+      map[key].push(b);
+    });
+    return order.map(function (key) {
+      var items = map[key].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      return { id: key, rows: items };
+    });
+  }
+
   function renderUpcoming() {
-    var list = D.bookings.filter(function (b) { return b.date >= D.today; })
-      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var groups = bookingGroups(D.bookings).filter(function (g) {
+      return g.rows.some(function (b) { return b.date >= D.today; });
+    }).sort(function (a, b) {
+      var ad = a.rows.filter(function (r) { return r.date >= D.today; })[0].date;
+      var bd = b.rows.filter(function (r) { return r.date >= D.today; })[0].date;
+      return ad < bd ? -1 : ad > bd ? 1 : 0;
+    });
     var note = (D.closure && D.closure.hours > 0)
-      ? '<div class="hint">Christmas closure (' + hrs(D.closure.hours) + ', ' + dayWord(D.closure.days) + ') is included in Booked. It is not a row you can cancel.</div>'
+      ? '<div class="hint">Christmas closure (' + hrs(D.closure.hours) + ', ' + dayWord(D.closure.days) + ') is included in Booked. It is not a booking you can cancel here.</div>'
       : '';
-    var rows = list.length ? list.map(bookingRow).join('') : '<div style="color:#64748b;font-size:14px">Nothing booked yet.</div>';
+    var rows = groups.length ? groups.map(groupRow).join('') : '<div style="color:#64748b;font-size:14px">Nothing booked yet.</div>';
     document.getElementById('upcoming').innerHTML = note + rows;
+  }
+
+  function groupRow(g) {
+    var rows = g.rows;
+    var first = rows[0];
+    var last = rows[rows.length - 1];
+    var p = person(first.person);
+    var hours = rows.reduce(function (sum, b) { return sum + Number(b.hours); }, 0);
+    var n = rows.length;
+    var sameYear = first.date.slice(0, 4) === last.date.slice(0, 4);
+    var when = first.date === last.date ? dayHeading(first.date, true) : dayHeading(first.date, !sameYear) + ' – ' + dayHeading(last.date, true);
+    var part = '';
+    if (first.part === 'AM') part = ' · ' + (n === 1 ? 'Morning' : 'Mornings');
+    else if (first.part === 'PM') part = ' · ' + (n === 1 ? 'Afternoon' : 'Afternoons');
+    var approved = rows.some(function (b) { return b.clashOverride; });
+    var extra = '';
+    if (approved) extra = ' · Both off approved' + (first.note ? ': ' + esc(first.note) : '');
+    else if (first.note) extra = ' · <span style="color:#64748b">' + esc(first.note) + '</span>';
+    return '<div class="row"><span><i class="dot" style="background:' + p.colour + '"></i>' + esc(p.name) + ' · ' + when + part +
+      ' · ' + n + ' ' + (n === 1 ? 'day' : 'days') + ' (' + hrs(hours) + ')' + extra + '</span>' +
+      '<button type="button" class="x" onclick="cancelThisBooking(\'' + String(g.id).replace(/'/g, '') + '\')">Cancel this booking</button></div>';
   }
 
   function bookingRow(b) {
@@ -799,9 +875,25 @@
    * tab with the year already drawn, then print that.
    * Ctrl/Cmd+P uses the same path when the page has focus.
    */
+  function setPrintOrient(next) {
+    printOrient = next === 'landscape' ? 'landscape' : 'portrait';
+    try { localStorage.setItem('hp_print_orient', printOrient); } catch (e) {}
+    paintPrintOrient();
+  }
+
+  function paintPrintOrient() {
+    var portrait = printOrient !== 'landscape';
+    var p = document.getElementById('orientPortrait');
+    var l = document.getElementById('orientLandscape');
+    if (p) { p.className = portrait ? 'on' : ''; p.setAttribute('aria-pressed', portrait ? 'true' : 'false'); }
+    if (l) { l.className = portrait ? '' : 'on'; l.setAttribute('aria-pressed', portrait ? 'false' : 'true'); }
+    document.body.classList.toggle('print-landscape', !portrait);
+  }
+
   function printYear() {
     if (mode !== 'year') setMode('year');
     syncPrintList();
+    paintPrintOrient();
     if (inFrame()) { openPrintWindow(); return; }
     window.print();
   }
@@ -815,9 +907,10 @@
     var screenCss = document.getElementById('appStyle').textContent;
     var printCss = document.getElementById('printStyle').textContent;
     var body = document.querySelector('.wrap').innerHTML;
+    var klass = 'print-sheet' + (printOrient === 'landscape' ? ' print-landscape' : '');
     w.document.open();
     w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Office Holiday Planner</title><style>' +
-      screenCss + '</style><style>' + printCss + '</style></head><body class="print-sheet">' + body +
+      screenCss + '</style><style>' + printCss + '</style></head><body class="' + klass + '">' + body +
       '<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);}<\/script></body></html>');
     w.document.close();
   }
@@ -825,12 +918,42 @@
   window.addEventListener('beforeprint', function () {
     if (mode !== 'year') setMode('year');
     syncPrintList();
+    paintPrintOrient();
   });
 
   function cancel(id) {
-    if (!confirm('Cancel this booked day?')) return;
+    var row = null;
+    D.bookings.forEach(function (b) { if (b.id === id) row = b; });
+    var detail = row ? '1 day (' + hrs(row.hours) + ')' : 'this day';
+    if (!confirm('Cancel ' + detail + '? Only this day is removed.')) return;
     google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
       .withFailureHandler(function (e) { alert(e.message || e); }).cancelBooking(id);
+  }
+
+  function cancelThisBooking(groupId) {
+    var rows = D.bookings.filter(function (b) { return (b.groupId || b.id) === groupId; });
+    if (!rows.length) return;
+    var hours = rows.reduce(function (sum, b) { return sum + Number(b.hours); }, 0);
+    var n = rows.length;
+    var msg = 'Cancel this booking? ' + n + ' ' + (n === 1 ? 'day' : 'days') + ' (' + hrs(hours) + ') will be removed. Other bookings stay.';
+    if (!confirm(msg)) return;
+    google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { alert(e.message || e); }).cancelGroup(groupId);
+  }
+
+  function cancelDates() {
+    var start = document.getElementById('cStart').value;
+    var end = document.getElementById('cEnd').value || start;
+    if (!start) { alert('Choose the dates to cancel.'); return; }
+    if (end < start) { var swap = start; start = end; end = swap; }
+    var rows = D.bookings.filter(function (b) { return b.person === me && b.date >= start && b.date <= end; });
+    if (!rows.length) { alert(person(me).name + ' has no booked days between those dates.'); return; }
+    var hours = rows.reduce(function (sum, b) { return sum + Number(b.hours); }, 0);
+    var n = rows.length;
+    var msg = 'Cancel ' + n + ' ' + (n === 1 ? 'day' : 'days') + ' (' + hrs(hours) + ') for ' + person(me).name + '? Only those dates are removed.';
+    if (!confirm(msg)) return;
+    google.script.run.withSuccessHandler(function (r) { D = r; render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { alert(e.message || e); }).cancelDates({ person: me, start: start, end: end });
   }
 
   document.addEventListener('keydown', function (ev) {
@@ -841,6 +964,7 @@
     }
   });
 
+  paintPrintOrient();
   load();
 </script>
 </body>

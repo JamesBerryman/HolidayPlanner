@@ -12,8 +12,7 @@ The page opens on a year view for the holiday year (September to August by defau
 
 Work is 8am to 4pm, Monday to Friday.
 
-- A full day uses **Hours per full day** from the Settings tab. That is 8 unless you change it. Use 7.5 if there is an unpaid 30 minute break.
-- A morning or an afternoon is half of that.
+- A full day uses **Hours per full day** from the Settings tab. A new sheet starts at **7.4** (8am to 4pm, minus lunch, 37 hours a week). A morning or an afternoon is half of that, so 3.7 hours. The page rounds totals to a decimal place, so you see 3.7h and 14.8h rather than a long trail of digits. If your sheet already has a number, that number is left as it is.
 - Each person's allowance for the year is **Allowance hours** on the People tab. It changes every year, so you type it in. The cards at the top show hours booked, hours left, and the same amounts in days.
 - You cannot both be off at the same time, because someone has to be in. One of you taking the morning and the other the afternoon on the same day is fine.
 - If someone has approved you both being off, the form names who is already away and on which days. Tick **Both off approved** and write who approved it in the note. You still cannot book over your own holiday. Those days are ringed on the calendar and the note shows in Upcoming holiday.
@@ -27,11 +26,11 @@ The office is shut from **21 December 2026 to 1 January 2027**. That covers the 
 
 Those days are blocked. You cannot book them, and it is expected that you are both off, so the usual "someone must be in" rule does not apply. The calendar shows both colours on those days, on the year view and the month view.
 
-The hours are **not** taken off day by day. Each of you gives up **2 days** of your own allowance (16 hours when a full day is 8). The employer covers the rest of the shutdown, including 3 free days. The 2 days come off once for the holiday year, for each person, whenever a Christmas closure falls inside that year. The card shows:
+The hours are **not** taken off day by day. Each of you gives up **2 days** of your own allowance (14.8 hours when a full day is 7.4). The employer covers the rest of the shutdown, including 3 free days. The 2 days come off once for the holiday year, for each person, whenever a Christmas closure falls inside that year. The card shows:
 
-`Christmas closure: 16h (2 days)`
+`Christmas closure: 14.8h (2 days)`
 
-That amount is included in **Booked**. It is not a row in the bookings list, and you cannot cancel it day by day. Change **Christmas closure days deducted** on the Settings tab if the number of days should be different. Set it to 0 if nobody should lose any allowance. If a full day is 7.5 hours, 2 days is 15 hours.
+That amount is included in **Booked**. It is not a row in the bookings list, and you cannot cancel it here. Change **Christmas closure days deducted** on the Settings tab if the number of days should be different. Set it to 0 if nobody should lose any allowance.
 
 ## Set up the Google Sheet (copy and paste)
 
@@ -58,11 +57,11 @@ You do not need any extra tools for this.
 | Settings | Holiday year start and end, hours per full day, exam season (`mm-dd`), Christmas closure days deducted |
 | People | Code, name, colour, allowance hours |
 | Key Dates | Bank holiday, School holiday, or Christmas closure. One row per range. |
-| Bookings | Filled in by the page. Don't edit the ID column. The closure deduction is not stored here. **Clash override** is added on the end of this tab automatically when you open the page. |
+| Bookings | Filled in by the page. Don't edit the ID column. The closure deduction is not stored here. **Clash override** and **Group ID** are added on the end of this tab automatically when you open the page. |
 
 ### Update the live page after you change the code
 
-Saving in the editor is not enough for the shared link. Copy the new `Code.gs` and `Index.html` over the old files (the HTML file in Apps Script is still named Index). You do not need to edit the Sheet, and you do not need to run setupSheet again. The next time the page loads it adds a **Clash override** column on the end of Bookings if that column is not there yet.
+Saving in the editor is not enough for the shared link. Copy the new `Code.gs` and `Index.html` over the old files (the HTML file in Apps Script is still named Index). You do not need to edit the Sheet, and you do not need to run setupSheet again. The next time the page loads it adds any missing **Clash override** and **Group ID** columns on the end of Bookings. A blank Group ID is filled in for you: consecutive working days for the same person, with the same part and note, become one booking. Your Hours per full day cell is not changed.
 
 1. **Deploy > Manage deployments**.
 2. Click the pencil on the web app.
@@ -77,9 +76,11 @@ If your Sheet was created before the Christmas closure setting existed, run `set
 
 The **Year** view is the default. **Month** switches to one month at a time. On a phone the months stack in one column. On a wider screen they sit in two or three columns.
 
-**Print year** (or Ctrl/Cmd+P while the page is focused) prints the year on landscape A4. The Google page wraps this app in a frame, and printing from inside that frame does not show the calendar, so the button opens a new browser tab and prints from there. Allow pop-ups if the browser asks. The printout has the title, the holiday-year dates, a short line of booked and remaining hours for each person, the legend, and the twelve months. Buttons, the booking form and the upcoming list stay off the paper unless you tick **Include upcoming list**. Colours are kept.
+**Print year** (or Ctrl/Cmd+P while the page is focused) prints the year. Portrait A4 is the default, with the months in three columns and four rows, the same shape as the year on screen. Landscape is the other choice beside the button. The Google page wraps this app in a frame, and printing from inside that frame does not show the calendar, so the button opens a new browser tab and prints from there. Allow pop-ups if the browser asks. The printout has the title, the holiday-year dates, a short line of booked and remaining hours for each person, the legend, and the twelve months. Buttons, the booking form and the upcoming list stay off the paper unless you tick **Include upcoming list**. Colours are kept. A month is not split across two pages.
 
-Tap a working day to book it. You can set an end date to book a range. Weekends and blocked days inside the range are skipped. Half days show as a split cell: left is the morning, right is the afternoon. **Cancel** on a row in Upcoming holiday removes that one day.
+Tap a working day to book it. You can set an end date to book a range. Weekends and blocked days inside the range are skipped. Half days show as a split cell: left is the morning, right is the afternoon.
+
+Upcoming holiday shows one row per booking, for example `James B · Mon 15 Feb – Fri 19 Feb 2027 · 5 days (37h)`. **Cancel this booking** removes only that block, after asking you to confirm the days and hours. It does not cancel anyone else's holiday, and it does not cancel your other bookings. **Cancel dates** removes just your booked days between two dates, so you can drop the second week of a two-week booking and leave the first week. Open a day on the calendar to cancel that single day.
 
 "Booking as" is remembered in the browser. It is not a Google login. Anyone with the link can book as either person.
 
@@ -108,7 +109,7 @@ The booking rules and the year-view dates are tested with Node. Apps Script cann
 npm test
 ```
 
-You need Node 18 or newer. There are no packages to install for the tests. They cover clashes (including an approved both-off day), half days shared on one day, bank holidays, the Christmas closure, the exam exception, the allowance limit, an older Bookings tab that does not yet have the Clash override column, and the shape of the year grid.
+You need Node 18 or newer. There are no packages to install for the tests. They cover the 7.4 hour day, clashes (including an approved both-off day), half days shared on one day, bank holidays, the Christmas closure, the exam exception, the allowance limit, grouping a range into one booking, cancelling part of that range, an older Bookings tab, and the shape of the year grid.
 
 `node preview/render.js` saves the screenshots. That needs Chrome and `puppeteer-core` (`npm install puppeteer-core`). You do not need it to run the tests.
 

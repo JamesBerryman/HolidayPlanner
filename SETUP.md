@@ -19,7 +19,7 @@ The link stays the same. Saving the script is not enough for that link to update
 If the Sheet was created before the Christmas closure setting existed, run setupSheet again. It will not wipe your tabs. It only adds the missing setting.
 
 Tabs
-- Settings: holiday year dates, hours per full day (8, or 7.5 if there's an unpaid break), exam season (mm-dd), Christmas closure days deducted.
+- Settings: holiday year dates, hours per full day (7.4, which is 8am to 4pm minus lunch), exam season (mm-dd), Christmas closure days deducted.
 - People: code, name, colour, allowance hours.
 - Key Dates: Bank holiday / School holiday / Christmas closure rows. The closure is 21 Dec 2026 to 1 Jan 2027. Add next year's rows when you know them.
-- Bookings: filled in by the page. Don't edit the ID column. The Christmas closure is not stored here. A Clash override column is added for you when the page loads. You do not need to insert it yourself.
+- Bookings: filled in by the page. Don't edit the ID column. The Christmas closure is not stored here. Clash override and Group ID columns are added for you when the page loads. You do not need to insert them yourself.

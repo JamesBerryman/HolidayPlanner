@@ -91,8 +91,8 @@ async function shot(page, file) {
 
 async function main() {
   const data = sampleData();
-  if (!data.closure || data.closure.hours !== 16) {
-    throw new Error('Expected the sample year to deduct 16 closure hours, got ' + JSON.stringify(data.closure));
+  if (!data.closure || data.closure.hours !== 14.8) {
+    throw new Error('Expected the sample year to deduct 14.8 closure hours, got ' + JSON.stringify(data.closure));
   }
   const html = pageHtml(data);
   const served = await serve(html);

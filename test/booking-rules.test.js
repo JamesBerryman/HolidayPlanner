@@ -35,7 +35,7 @@ test('setup fills the 2026/27 closure and only adds the new setting once', () =>
   assert.equal(closure.end, '2027-01-01');
   assert.equal(data.closure.applies, true);
   assert.equal(data.closure.days, 2);
-  assert.equal(data.closure.hours, 16);
+  assert.equal(data.closure.hours, 14.8);
 });
 
 test('an older Sheet gains the closure setting without losing allowances', () => {
@@ -44,7 +44,7 @@ test('an older Sheet gains the closure setting without losing allowances', () =>
       ['Setting', 'Value', 'Notes'],
       ['Holiday year start', '2026-09-01', ''],
       ['Holiday year end', '2027-08-31', ''],
-      ['Hours per full day', '8', ''],
+      ['Hours per full day', '7.4', ''],
       ['Exam season start', '05-01', ''],
       ['Exam season end', '06-30', '']
     ],
@@ -62,8 +62,8 @@ test('an older Sheet gains the closure setting without losing allowances', () =>
   app.setupSheet();
   const data = app.getData();
   assert.equal(person(data, 'JB').allowance, 40);
-  assert.equal(person(data, 'JB').booked, 16);
-  assert.equal(person(data, 'JB').remaining, 24);
+  assert.equal(person(data, 'JB').booked, 14.8);
+  assert.equal(person(data, 'JB').remaining, 25.2);
   const settings = app.SpreadsheetApp.getActive().getSheetByName('Settings').getDataRange().getValues();
   assert.equal(settings.filter(function (row) { return row[0] === 'Christmas closure days deducted'; }).length, 1);
 });
@@ -72,10 +72,10 @@ test('each person loses 2 full days for the closure, not one hour per closed day
   const app = appWith({ JB: 160, JW: 120 });
   const data = app.getData();
   assert.equal(data.bookings.length, 0);
-  assert.equal(person(data, 'JB').booked, 16);
-  assert.equal(person(data, 'JW').booked, 16);
-  assert.equal(person(data, 'JB').remaining, 144);
-  assert.equal(person(data, 'JW').remaining, 104);
+  assert.equal(person(data, 'JB').booked, 14.8);
+  assert.equal(person(data, 'JW').booked, 14.8);
+  assert.equal(person(data, 'JB').remaining, 145.2);
+  assert.equal(person(data, 'JW').remaining, 105.2);
 });
 
 test('a blank closure setting means 2 days, zero means nothing, and a typo means nothing', () => {
@@ -87,7 +87,7 @@ test('a blank closure setting means 2 days, zero means nothing, and a typo means
   }
   setAllowance(blank, 'JB', 40);
   assert.equal(blank.getData().closure.days, 2);
-  assert.equal(person(blank.getData(), 'JB').booked, 16);
+  assert.equal(person(blank.getData(), 'JB').booked, 14.8);
 
   const none = freshApp();
   setSetting(none, 'Christmas closure days deducted', 0);
@@ -132,8 +132,8 @@ test('the deduction is once per holiday year, even with two closure rows', () =>
   const sh = app.SpreadsheetApp.getActive().getSheetByName('Key Dates');
   const at = sh.getLastRow() + 1;
   sh.getRange(at, 1, 1, 4).setValues([['Christmas closure', '2026-12-21', '2027-01-01', 'Duplicate']]);
-  assert.equal(app.getData().closure.hours, 16);
-  assert.equal(person(app.getData(), 'JB').booked, 16);
+  assert.equal(app.getData().closure.hours, 14.8);
+  assert.equal(person(app.getData(), 'JB').booked, 14.8);
 });
 
 test('no deduction when the closure is outside the holiday year', () => {
@@ -151,7 +151,7 @@ test('a closure that only partly overlaps the year still deducts the full 2 days
   const app = freshApp();
   setSetting(app, 'Holiday year end', '2026-12-25');
   setAllowance(app, 'JB', 40);
-  assert.equal(app.getData().closure.hours, 16);
+  assert.equal(app.getData().closure.hours, 14.8);
 });
 
 test('closure days stay blocked and are not a clash, including for both people', () => {
@@ -172,7 +172,7 @@ test('closure days stay blocked and are not a clash, including for both people',
   const data = book(app, { person: 'JB', start: '2026-12-18', end: '2027-01-04' });
   const dates = data.bookings.map(function (b) { return b.date; }).sort();
   assert.deepEqual(dates, ['2026-12-18', '2027-01-04']);
-  assert.equal(person(data, 'JB').booked, 16 + 16);
+  assert.equal(person(data, 'JB').booked, 29.6);
 
   assert.equal(app.dayOfWeek_('2027-01-04'), 1);
   assert.throws(function () {
@@ -183,11 +183,11 @@ test('closure days stay blocked and are not a clash, including for both people',
 test('cancelling a booked day does not remove the closure deduction', () => {
   const app = appWith({ JB: 40, JW: 40 });
   const booked = book(app, { person: 'JB', start: '2026-11-12', end: '2026-11-12' });
-  assert.equal(person(booked, 'JB').booked, 24);
+  assert.equal(person(booked, 'JB').booked, 22.2);
   const after = app.cancelBooking(booked.bookings[0].id);
   assert.equal(after.bookings.length, 0);
-  assert.equal(person(after, 'JB').booked, 16);
-  assert.equal(person(after, 'JB').remaining, 24);
+  assert.equal(person(after, 'JB').booked, 14.8);
+  assert.equal(person(after, 'JB').remaining, 25.2);
 });
 
 test('a morning and an afternoon on the same day are both allowed', () => {
@@ -195,8 +195,8 @@ test('a morning and an afternoon on the same day are both allowed', () => {
   book(app, { person: 'JB', start: '2026-11-10', end: '2026-11-10', part: 'AM' });
   const data = book(app, { person: 'JW', start: '2026-11-10', end: '2026-11-10', part: 'PM' });
   assert.equal(data.bookings.length, 2);
-  assert.equal(person(data, 'JB').booked, 20);
-  assert.equal(person(data, 'JW').booked, 20);
+  assert.equal(person(data, 'JB').booked, 18.5);
+  assert.equal(person(data, 'JW').booked, 18.5);
   assert.equal(data.bookings.every(function (b) { return b.clashOverride === false; }), true);
 
   assert.throws(function () {
@@ -212,7 +212,7 @@ test('the same person can book the other half of a day they already have', () =>
   book(app, { person: 'JB', start: '2026-11-11', end: '2026-11-11', part: 'AM' });
   const data = book(app, { person: 'JB', start: '2026-11-11', end: '2026-11-11', part: 'PM' });
   assert.equal(data.bookings.length, 2);
-  assert.equal(person(data, 'JB').booked, 24);
+  assert.equal(person(data, 'JB').booked, 22.2);
 });
 
 test('one clash refuses the whole range, and nothing is written', () => {
@@ -241,8 +241,8 @@ test('bank holidays inside a range are skipped and use no hours', () => {
   const data = book(app, { person: 'JB', start: '2027-03-25', end: '2027-03-30' });
   assert.deepEqual(data.bookings.map(function (b) { return b.date; }), ['2027-03-25', '2027-03-30']);
   const holidayHours = data.bookings.reduce(function (sum, b) { return sum + b.hours; }, 0);
-  assert.equal(holidayHours, 16);
-  assert.equal(person(data, 'JB').booked, 32);
+  assert.equal(holidayHours, 14.8);
+  assert.equal(person(data, 'JB').booked, 29.6);
 });
 
 test('a real date in the Sheet is read the same way as text', () => {
@@ -286,10 +286,10 @@ test('exam season needs an agreed exception and a note', () => {
 });
 
 test('you cannot book more hours than the allowance left after the closure', () => {
-  const app = appWith({ JB: 16, JW: 24 });
+  const app = appWith({ JB: 14.8, JW: 22.2 });
   assert.throws(function () {
     book(app, { person: 'JB', start: '2026-11-12', end: '2026-11-12' });
-  }, /needs 8 hours but James B only has 0 left/);
+  }, /needs 7.4 hours but James B only has 0 left/);
 
   const data = book(app, { person: 'JW', start: '2026-11-12', end: '2026-11-12' });
   assert.equal(person(data, 'JW').remaining, 0);
@@ -388,7 +388,7 @@ test('an old Bookings tab gains the Clash override column without losing rows', 
       ['Setting', 'Value', 'Notes'],
       ['Holiday year start', '2026-09-01', ''],
       ['Holiday year end', '2027-08-31', ''],
-      ['Hours per full day', '8', ''],
+      ['Hours per full day', '7.4', ''],
       ['Exam season start', '05-01', ''],
       ['Exam season end', '06-30', ''],
       ['Christmas closure days deducted', '2', '']
@@ -404,14 +404,14 @@ test('an old Bookings tab gains the Clash override column without losing rows', 
     ],
     Bookings: [
       ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at'],
-      ['old1', 'JB', '2026-11-12', 'Full', '8', 'dentist', 'FALSE', '2026-11-01 09:00']
+      ['old1', 'JB', '2026-11-12', 'Full', '7.4', 'dentist', 'FALSE', '2026-11-01 09:00']
     ]
   });
   const before = app.getData();
   assert.equal(before.bookings.length, 1);
   assert.equal(before.bookings[0].clashOverride, false);
   assert.equal(before.bookings[0].note, 'dentist');
-  assert.equal(person(before, 'JB').booked, 24);
+  assert.equal(person(before, 'JB').booked, 22.2);
   const headers = app.SpreadsheetApp.getActive().getSheetByName('Bookings').getRange(1, 1, 1, 12).getValues()[0].map(String);
   assert.ok(headers.indexOf('Clash override') !== -1);
 
@@ -439,4 +439,99 @@ test('the lock is taken for a booking and released even when it is refused', () 
   }, /someone must be in/);
   assert.equal(app.__lock.waits, 2);
   assert.equal(app.__lock.releases, 2);
+});
+
+test('a full day is 7.4 hours and totals do not grow binary noise', () => {
+  const app = freshApp();
+  const settings = app.SpreadsheetApp.getActive().getSheetByName('Settings').getDataRange().getValues();
+  const hoursRow = settings.filter(function (row) { return row[0] === 'Hours per full day'; })[0];
+  assert.equal(hoursRow[1], '7.4');
+  assert.equal(app.getData().hoursFull, 7.4);
+  assert.equal(app.hoursText_(7.4 * 3), '22.2');
+  assert.equal(app.hoursText_(7.4 / 2), '3.7');
+  setAllowance(app, 'JB', 100);
+  const data = book(app, { person: 'JB', start: '2027-02-15', end: '2027-02-17' });
+  assert.deepEqual(data.bookings.map(function (b) { return b.hours; }), [7.4, 7.4, 7.4]);
+  assert.equal(person(data, 'JB').booked, 37);
+  assert.equal(String(person(data, 'JB').booked).indexOf('000'), -1);
+});
+
+test('a range is one booking, and cancel dates removes only part of it', () => {
+  const app = appWith({ JB: 200, JW: 200 });
+  const booked = book(app, { person: 'JB', start: '2027-02-15', end: '2027-02-26' });
+  const ids = booked.bookings.map(function (b) { return b.groupId; });
+  assert.equal(booked.bookings.length, 10);
+  assert.equal(ids.every(function (id) { return id && id === ids[0]; }), true);
+  book(app, { person: 'JW', start: '2027-03-02', end: '2027-03-02' });
+
+  const partial = app.cancelDates({ person: 'JB', start: '2027-02-22', end: '2027-02-26' });
+  const jb = partial.bookings.filter(function (b) { return b.person === 'JB'; }).map(function (b) { return b.date; });
+  assert.deepEqual(jb, ['2027-02-15', '2027-02-16', '2027-02-17', '2027-02-18', '2027-02-19']);
+  assert.equal(partial.bookings.filter(function (b) { return b.person === 'JW'; }).length, 1);
+  const kept = partial.bookings.filter(function (b) { return b.person === 'JB'; });
+  assert.equal(kept.every(function (b) { return b.groupId === kept[0].groupId; }), true);
+
+  app.__deletes.length = 0;
+  const cleared = app.cancelGroup(kept[0].groupId);
+  assert.equal(cleared.bookings.filter(function (b) { return b.person === 'JB'; }).length, 0);
+  assert.equal(cleared.bookings.filter(function (b) { return b.person === 'JW'; }).length, 1);
+  const deleted = app.__deletes.slice();
+  assert.deepEqual(deleted, deleted.slice().sort(function (a, b) { return b - a; }));
+  assert.ok(deleted.length > 1);
+  for (let i = 1; i < deleted.length; i++) assert.ok(deleted[i] < deleted[i - 1]);
+
+  const one = cleared.bookings[0];
+  const still = app.cancelBooking(one.id);
+  assert.equal(still.bookings.length, 0);
+});
+
+test('old rows without a group id are grouped into consecutive working days', () => {
+  const app = loadApp({
+    Settings: [
+      ['Setting', 'Value', 'Notes'],
+      ['Holiday year start', '2026-09-01', ''],
+      ['Holiday year end', '2027-08-31', ''],
+      ['Hours per full day', '7.4', ''],
+      ['Exam season start', '05-01', ''],
+      ['Exam season end', '06-30', ''],
+      ['Christmas closure days deducted', '2', '']
+    ],
+    People: [
+      ['Code', 'Name', 'Colour', 'Allowance hours'],
+      ['JB', 'James B', '#2563eb', '200'],
+      ['JW', 'James W', '#dc2626', '200']
+    ],
+    'Key Dates': [
+      ['Type', 'Start', 'End', 'Name'],
+      ['Bank holiday', '2027-03-26', '2027-03-26', 'Good Friday'],
+      ['Bank holiday', '2027-03-29', '2027-03-29', 'Easter Monday'],
+      ['Christmas closure', '2026-12-21', '2027-01-01', 'Christmas closure']
+    ],
+    Bookings: [
+      ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at'],
+      ['a', 'JB', '2027-02-15', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['b', 'JB', '2027-02-16', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['c', 'JB', '2027-02-17', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['d', 'JB', '2027-02-18', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['e', 'JB', '2027-02-19', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['f', 'JB', '2027-02-22', 'Full', '7.4', 'different note', 'FALSE', '2026-11-01 09:00'],
+      ['g', 'JB', '2027-02-24', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['h', 'JW', '2027-02-15', 'Full', '7.4', '', 'FALSE', '2026-11-01 09:00'],
+      ['i', 'JB', '2027-03-25', 'Full', '7.4', 'easter', 'FALSE', '2026-11-01 09:00'],
+      ['j', 'JB', '2027-03-30', 'Full', '7.4', 'easter', 'FALSE', '2026-11-01 09:00']
+    ]
+  });
+  const data = app.getData();
+  function gid(id) { return data.bookings.filter(function (b) { return b.id === id; })[0].groupId; }
+  assert.equal(gid('a'), gid('e'));
+  assert.notEqual(gid('a'), gid('f'));
+  assert.notEqual(gid('a'), gid('g'));
+  assert.notEqual(gid('a'), gid('h'));
+  assert.equal(gid('i'), gid('j'));
+  const headers = app.SpreadsheetApp.getActive().getSheetByName('Bookings').getRange(1, 1, 1, 12).getValues()[0];
+  assert.ok(headers.indexOf('Group ID') !== -1);
+
+  assert.throws(function () {
+    app.cancelDates({ person: 'JB', start: '2027-08-02', end: '2027-08-06' });
+  }, /no booked days/);
 });

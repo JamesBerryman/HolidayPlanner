@@ -31,7 +31,7 @@ function formatDate(date, timeZone, format) {
   throw new Error('Unexpected date format ' + format);
 }
 
-function createSheet(book, name) {
+function createSheet(book, name, deletes) {
   return {
     getName: function () { return name; },
     getLastRow: function () {
@@ -87,6 +87,7 @@ function createSheet(book, name) {
       };
     },
     deleteRow: function (rowNumber) {
+      if (deletes) deletes.push(rowNumber);
       book[name].splice(rowNumber - 1, 1);
     },
     setFrozenRows: function () {},
@@ -96,19 +97,22 @@ function createSheet(book, name) {
 
 function createSpreadsheet(initial) {
   const book = {};
+  const deletes = [];
   Object.keys(initial || {}).forEach(function (name) {
     book[name] = (initial[name] || []).map(function (row) { return row.slice(); });
   });
+  function sheet(name) { return createSheet(book, name, deletes); }
   return {
+    __deletes: deletes,
     getSheetByName: function (name) {
-      return Object.prototype.hasOwnProperty.call(book, name) ? createSheet(book, name) : null;
+      return Object.prototype.hasOwnProperty.call(book, name) ? sheet(name) : null;
     },
     insertSheet: function (name) {
       book[name] = [];
-      return createSheet(book, name);
+      return sheet(name);
     },
     getSheets: function () {
-      return Object.keys(book).map(function (name) { return createSheet(book, name); });
+      return Object.keys(book).map(function (name) { return sheet(name); });
     },
     deleteSheet: function (sheet) {
       delete book[sheet.getName()];
@@ -152,6 +156,7 @@ function loadApp(sheets) {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(CODE_PATH, 'utf8'), context, { filename: 'Code.gs' });
   context.__lock = lock;
+  context.__deletes = spreadsheet.__deletes;
   return context;
 }
 
