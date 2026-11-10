@@ -22,4 +22,4 @@ Tabs
 - Settings: holiday year dates, hours per full day (8, or 7.5 if there's an unpaid break), exam season (mm-dd), Christmas closure days deducted.
 - People: code, name, colour, allowance hours.
 - Key Dates: Bank holiday / School holiday / Christmas closure rows. The closure is 21 Dec 2026 to 1 Jan 2027. Add next year's rows when you know them.
-- Bookings: filled in by the page. Don't edit the ID column. The Christmas closure is not stored here.
+- Bookings: filled in by the page. Don't edit the ID column. The Christmas closure is not stored here. A Clash override column is added for you when the page loads. You do not need to insert it yourself.

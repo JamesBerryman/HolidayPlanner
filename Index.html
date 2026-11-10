@@ -4,7 +4,7 @@
 <base target="_top">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
-<style>
+<style id="appStyle">
   /* Same colours in the year view and the month view.
      School holidays are green, bank holidays purple, the Christmas
      shutdown yellow, and exam season is an orange corner. */
@@ -135,6 +135,8 @@
     pointer-events: none;
   }
   .day.school.booked, .yc.school.booked { box-shadow: inset 4px 0 0 #166534; }
+  /* Approved both-off: both initials, with a dark ring so it is not a half day or the yellow shutdown. */
+  .day.clash, .yc.clash { box-shadow: inset 0 0 0 2px var(--ink); }
   .num { font-size: 12px; font-weight: 800; line-height: 1.2; padding: 2px 3px 0; }
   .day .num { font-size: 13px; }
   .lbl { font-size: 10px; line-height: 1.15; padding: 0 3px; overflow: hidden; }
@@ -170,6 +172,7 @@
   .sw.exam-sw { background: #fff; border: 1px solid #e2e8f0; }
   .sw.exam-sw::after { content: ""; position: absolute; top: 0; right: 0; border-top: 8px solid var(--exam); border-left: 8px solid transparent; }
   .sw.today-sw { background: #fff; outline: 2px solid var(--ink); outline-offset: -2px; }
+  .sw.clash-sw { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
   .sw.weekend-sw { background-color: #f8fafc; background-image: repeating-linear-gradient(-45deg, transparent, transparent 2px, rgba(15,23,42,.18) 2px, rgba(15,23,42,.18) 3px); border: 1px solid #e2e8f0; }
   .sw.split-sw, .sw.both-sw { display: inline-flex; overflow: hidden; padding: 0; background: #fff; border: 1px solid #e2e8f0; }
   .sw.split-sw b, .sw.both-sw b { flex: 1; height: 100%; }
@@ -189,6 +192,10 @@
   .modal .chk { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; margin-top: 10px; }
   .modal .chk input { width: auto; }
   .examwarn { display: none; background: #fff7ed; border: 1px solid var(--exam); border-radius: 8px; padding: 8px; font-size: 13px; margin-top: 10px; }
+  .clashwarn { display: none; background: #fef2f2; border: 1px solid #f87171; border-radius: 8px; padding: 8px; font-size: 13px; margin-top: 10px; white-space: pre-line; }
+  .print-only { display: none; }
+  .print-btn { border: 0; background: #0f172a; color: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; font-size: 14px; }
+  .print-opt { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
   .btns { display: flex; gap: 8px; margin-top: 14px; }
   .btns button { flex: 1; padding: 10px; border: 0; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
   .primary { color: #fff; }
@@ -213,21 +220,63 @@
     .toggle { align-self: center; }
   }
 </style>
+<style id="printStyle" media="print">
+  /* Paper layout. Also copied into the print tab as normal CSS, because the
+     Apps Script page lives in an iframe and window.print() there is unreliable. */
+  @page { size: A4 landscape; margin: 6mm; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html, body { background: #fff !important; margin: 0; color: #0f172a; }
+  .wrap { max-width: none !important; padding: 0 !important; }
+  .no-print, .overlay, .msg, .x { display: none !important; }
+  .print-only { display: block !important; }
+  .print-head { margin: 0 0 3mm; }
+  .print-head h1 { font-size: 14pt; margin: 0; }
+  .print-head p { margin: 1px 0; font-size: 9pt; }
+  .legend {
+    box-shadow: none !important;
+    padding: 0 0 2mm !important;
+    margin: 0 0 2mm !important;
+    font-size: 8pt !important;
+    gap: 2mm 4mm !important;
+    background: transparent !important;
+  }
+  .yeargrid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 2mm !important;
+  }
+  .month { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; }
+  .mh { font-size: 8pt; padding: 1mm 2mm; letter-spacing: .04em; }
+  .mgrid { gap: 0.4mm; padding: 0.6mm; }
+  .yc { min-height: 0 !important; border-radius: 0.4mm; }
+  .num { font-size: 7pt; padding: 0 0.4mm; }
+  .yl { font-size: 6.5pt; }
+  .foot { min-height: 0; }
+  .foot i { font-size: 5.5pt; line-height: 1.3; }
+  .list { break-before: page; page-break-before: always; box-shadow: none !important; }
+</style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Office Holiday Planner</h1>
-  <div class="cards" id="cards">Loading…</div>
+  <div class="print-only print-head">
+    <h1>Office Holiday Planner</h1>
+    <p id="printRange"></p>
+    <p id="printSummary"></p>
+  </div>
+  <h1 class="no-print">Office Holiday Planner</h1>
+  <div class="cards no-print" id="cards">Loading…</div>
 
-  <div class="who" id="who"></div>
-  <p class="hint">Tap a working day to book it. You can't both be off on the same working day. Weekends, bank holidays and the Christmas closure are already covered.</p>
+  <div class="who no-print" id="who"></div>
+  <p class="hint no-print">Tap a working day to book it. You can't both be off on the same working day unless that has been approved. Weekends, bank holidays and the Christmas closure are already covered.</p>
 
-  <div class="toolbar">
-    <div class="toggle" role="group" aria-label="Calendar layout">
+  <div class="toolbar no-print">
+    <div class="toggle no-print" role="group" aria-label="Calendar layout">
       <button type="button" id="modeYear" onclick="setMode('year')">Year</button>
       <button type="button" id="modeMonth" onclick="setMode('month')">Month</button>
     </div>
-    <div class="nav">
+    <button type="button" class="print-btn no-print" onclick="printYear()">Print year</button>
+    <label class="print-opt no-print"><input type="checkbox" id="printList" onchange="syncPrintList()"> Include upcoming list</label>
+    <div class="nav no-print">
       <button type="button" id="prev" onclick="move(-1)" aria-label="Previous month">‹</button>
       <h2 id="title"></h2>
       <button type="button" id="next" onclick="move(1)" aria-label="Next month">›</button>
@@ -237,7 +286,7 @@
   <div class="legend" id="legend"></div>
   <div id="cal"></div>
 
-  <div class="list">
+  <div class="list no-print">
     <h3>Upcoming holiday</h3>
     <div id="upcoming"></div>
   </div>
@@ -248,18 +297,22 @@
     <h3 id="fTitle">Book holiday</h3>
     <div class="existing" id="fExisting"></div>
     <label>From</label>
-    <input type="date" id="fStart" onchange="checkExam()">
+    <input type="date" id="fStart" onchange="checkWarnings()">
     <label>To</label>
-    <input type="date" id="fEnd" onchange="checkExam()">
+    <input type="date" id="fEnd" onchange="checkWarnings()">
     <label>Each day</label>
-    <select id="fPart" onchange="showHours()">
+    <select id="fPart" onchange="showHours(); checkWarnings()">
       <option value="Full">Full day</option>
       <option value="AM">Morning (half day)</option>
       <option value="PM">Afternoon (half day)</option>
     </select>
     <div class="hours" id="fHours"></div>
-    <label>Note (optional, except in exam season)</label>
-    <input type="text" id="fNote" placeholder="e.g. Dentist, trip away">
+    <label>Note (needed if you tick a box below)</label>
+    <input type="text" id="fNote" placeholder="Who agreed or approved this">
+    <div class="clashwarn" id="fClash">
+      <span id="fClashText"></span>
+      <div class="chk"><input type="checkbox" id="fClashOverride"> Both off approved (say who approved it in the note)</div>
+    </div>
     <div class="examwarn" id="fExam">
       These dates fall in exam season. Holiday then needs to be arranged first.
       <div class="chk"><input type="checkbox" id="fOverride"> Agreed exception (say who agreed it in the note)</div>
@@ -275,6 +328,7 @@
 
 <script>
   var D = null, view = null;
+  var PRINT_MODE = <?!= printMode ? 'true' : 'false' ?>;
   var me = 'JB';
   var mode = 'year';
   try { me = localStorage.getItem('hp_me') || 'JB'; } catch (e) {}
@@ -328,6 +382,7 @@
       if (!D.people.some(function (p) { return p.code === me; }) && D.people.length) me = D.people[0].code;
       if (!view) { var t = String(D.today || '2026-09-01').split('-').map(Number); view = { y: t[0], m: t[1] - 1 }; }
       render();
+      if (PRINT_MODE) setTimeout(printYear, 300);
     }).withFailureHandler(fail).getData();
   }
 
@@ -345,7 +400,17 @@
     renderCal();
   }
 
-  function render() { renderCards(); renderWho(); renderLegend(); renderCal(); renderUpcoming(); }
+  function render() { renderCards(); renderWho(); renderLegend(); renderCal(); renderUpcoming(); renderPrintSummary(); }
+
+  function renderPrintSummary() {
+    var range = document.getElementById('printRange');
+    var summary = document.getElementById('printSummary');
+    if (!range || !summary || !D) return;
+    range.textContent = pretty(D.yearStart) + ' – ' + pretty(D.yearEnd);
+    summary.textContent = D.people.map(function (p) {
+      return p.name + ': booked ' + hrs(p.booked) + ' (' + dayWord(dayCount(p.booked)) + '), remaining ' + hrs(p.remaining) + ' (' + dayWord(dayCount(p.remaining)) + ')';
+    }).join('   ·   ');
+  }
 
   function renderCards() {
     document.getElementById('cards').innerHTML = D.people.map(function (p) {
@@ -372,16 +437,42 @@
   }
 
   function slotsFor(ds) {
-    var am = null, pm = null;
+    var amList = [], pmList = [];
     D.bookings.forEach(function (b) {
       if (b.date !== ds) return;
-      if (b.part === 'Full' || b.part === 'AM') am = b;
-      if (b.part === 'Full' || b.part === 'PM') pm = b;
+      if (b.part === 'Full' || b.part === 'AM') amList.push(b);
+      if (b.part === 'Full' || b.part === 'PM') pmList.push(b);
     });
-    return { am: am, pm: pm };
+    function differentPeople(list) {
+      var seen = {};
+      list.forEach(function (b) { seen[b.person] = true; });
+      return Object.keys(seen).length > 1;
+    }
+    return {
+      am: amList[0] || null,
+      pm: pmList[0] || null,
+      amList: amList,
+      pmList: pmList,
+      clash: differentPeople(amList) || differentPeople(pmList)
+    };
+  }
+
+  function partWord(part) {
+    return part === 'Full' ? 'full day' : part === 'AM' ? 'morning' : 'afternoon';
   }
 
   function describeSlots(slots) {
+    if (slots.clash) {
+      var seen = {};
+      var bits = [];
+      (slots.amList || []).concat(slots.pmList || []).forEach(function (b) {
+        if (seen[b.id]) return;
+        seen[b.id] = true;
+        var approved = b.clashOverride && b.note ? ' (approved: ' + b.note + ')' : '';
+        bits.push(person(b.person).name + ', ' + partWord(b.part) + approved);
+      });
+      return 'Both off approved: ' + bits.join('; ');
+    }
     if (!slots.am && !slots.pm) return '';
     function one(b, when) {
       if (!b) return when + ' free';
@@ -433,6 +524,16 @@
     }).join('') + '</span>';
   }
 
+  function clashHtml(slots) {
+    var have = {};
+    (slots.amList || []).concat(slots.pmList || []).forEach(function (b) { have[b.person] = true; });
+    var codes = D.people.map(function (p) { return p.code; }).filter(function (code) { return have[code]; });
+    return '<span class="foot both">' + codes.map(function (code) {
+      var p = person(code);
+      return '<i style="background:' + p.colour + '">' + esc(code) + '</i>';
+    }).join('') + '</span>';
+  }
+
   function splitHtml(slots) {
     function half(b, which) {
       if (!b) return '<i class="free">' + which + '</i>';
@@ -455,11 +556,14 @@
     if (info.bookable) cls.push('work');
 
     var slots = info.slots;
-    var solid = !info.closed && slots.am && slots.pm && slots.am.person === slots.pm.person;
+    var solid = !info.closed && !slots.clash && slots.am && slots.pm && slots.am.person === slots.pm.person;
     var style = '';
     var foot = '';
     if (info.closed) {
       foot = bothOffHtml();
+    } else if (slots.clash) {
+      cls.push('clash');
+      foot = clashHtml(slots);
     } else if (solid) {
       cls.push('booked');
       style = ' style="background-color:' + person(slots.am.person).colour + '"';
@@ -547,6 +651,7 @@
     items.push('<span><i class="sw both-sw">' + D.people.map(function (p) {
       return '<b style="background:' + p.colour + '"></b>';
     }).join('') + '</i>Both off (closure)</span>');
+    items.push('<span><i class="sw clash-sw"></i>Both off approved</span>');
     items.push('<span><i class="sw exam-sw"></i>Exam season</span>');
     items.push('<span><i class="sw today-sw"></i>Today</span>');
     items.push('<span><i class="sw weekend-sw"></i>Weekend</span>');
@@ -571,8 +676,11 @@
   function bookingRow(b) {
     var p = person(b.person);
     var part = b.part === 'Full' ? 'Full day' : b.part === 'AM' ? 'Morning' : 'Afternoon';
+    var extra = '';
+    if (b.clashOverride) extra = ' · Both off approved' + (b.note ? ': ' + esc(b.note) : '');
+    else if (b.note) extra = ' · <span style="color:#64748b">' + esc(b.note) + '</span>';
     return '<div class="row"><span><i class="dot" style="background:' + p.colour + '"></i>' + esc(p.name) + ' · ' + nice(b.date) + ' · ' + part +
-      (b.note ? ' · <span style="color:#64748b">' + esc(b.note) + '</span>' : '') + '</span>' +
+      extra + '</span>' +
       '<button type="button" class="x" onclick="cancel(\'' + String(b.id).replace(/'/g, '') + '\')">Cancel</button></div>';
   }
 
@@ -592,11 +700,12 @@
     document.getElementById('fPart').value = 'Full';
     document.getElementById('fNote').value = '';
     document.getElementById('fOverride').checked = false;
+    document.getElementById('fClashOverride').checked = false;
     document.getElementById('fErr').textContent = '';
     var existing = D.bookings.filter(function (b) { return b.date === ds; });
     document.getElementById('fExisting').innerHTML = existing.length ? '<b>Already booked that day:</b>' + existing.map(bookingRow).join('') : '';
     showHours();
-    checkExam();
+    checkWarnings();
     document.getElementById('overlay').classList.add('show');
   }
   function closeForm() { document.getElementById('overlay').classList.remove('show'); }
@@ -605,6 +714,39 @@
     var part = document.getElementById('fPart').value;
     var h = part === 'Full' ? D.hoursFull : D.hoursFull / 2;
     document.getElementById('fHours').textContent = hrs(h) + ' per day';
+  }
+
+  function checkWarnings() { checkExam(); checkClash(); }
+
+  function halvesOf(part) { return part === 'Full' ? ['AM', 'PM'] : [part]; }
+  function partsOverlap(a, b) {
+    var ha = halvesOf(a), hb = halvesOf(b);
+    for (var i = 0; i < ha.length; i++) if (hb.indexOf(ha[i]) !== -1) return true;
+    return false;
+  }
+
+  /** Same idea as the exam warning: look at the dates in the form, here on the page. */
+  function checkClash() {
+    var box = document.getElementById('fClash');
+    var part = document.getElementById('fPart').value || 'Full';
+    var s = document.getElementById('fStart').value;
+    var e = document.getElementById('fEnd').value || s;
+    var hits = [];
+    if (s && D) {
+      var d = new Date(s + 'T12:00:00'), end = new Date((e || s) + 'T12:00:00');
+      for (var i = 0; d <= end && i < 400; i++) {
+        var ds = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        D.bookings.forEach(function (b) {
+          if (b.date === ds && b.person !== me && partsOverlap(b.part, part)) hits.push(b);
+        });
+        d.setDate(d.getDate() + 1);
+      }
+    }
+    if (!hits.length) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    document.getElementById('fClashText').textContent = hits.map(function (b) {
+      return person(b.person).name + ' is already off on ' + nice(b.date) + ' (' + partWord(b.part) + ')';
+    }).join('\n');
   }
 
   function checkExam() {
@@ -636,9 +778,54 @@
       end: document.getElementById('fEnd').value,
       part: document.getElementById('fPart').value,
       note: document.getElementById('fNote').value,
-      examOverride: document.getElementById('fOverride').checked
+      examOverride: document.getElementById('fOverride').checked,
+      clashOverride: document.getElementById('fClashOverride').checked
     });
   }
+
+  function syncPrintList() {
+    var on = document.getElementById('printList') && document.getElementById('printList').checked;
+    var list = document.querySelector('.list');
+    if (list) list.classList.toggle('no-print', !on);
+  }
+
+  function inFrame() {
+    try { return window.top !== window.self; } catch (err) { return true; }
+  }
+
+  /**
+   * Apps Script shows this page inside a Google iframe. window.print() from
+   * there prints the outer Google page, not the calendar. Open a real browser
+   * tab with the year already drawn, then print that.
+   * Ctrl/Cmd+P uses the same path when the page has focus.
+   */
+  function printYear() {
+    if (mode !== 'year') setMode('year');
+    syncPrintList();
+    if (inFrame()) { openPrintWindow(); return; }
+    window.print();
+  }
+
+  function openPrintWindow() {
+    var w = window.open('', '_blank');
+    if (!w) {
+      toast('Allow pop-ups for this site, then press Print year again.');
+      return;
+    }
+    var screenCss = document.getElementById('appStyle').textContent;
+    var printCss = document.getElementById('printStyle').textContent;
+    var body = document.querySelector('.wrap').innerHTML;
+    w.document.open();
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Office Holiday Planner</title><style>' +
+      screenCss + '</style><style>' + printCss + '</style></head><body class="print-sheet">' + body +
+      '<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},250);}<\/script></body></html>');
+    w.document.close();
+  }
+
+  window.addEventListener('beforeprint', function () {
+    if (mode !== 'year') setMode('year');
+    syncPrintList();
+  });
 
   function cancel(id) {
     if (!confirm('Cancel this booked day?')) return;
@@ -646,7 +833,13 @@
       .withFailureHandler(function (e) { alert(e.message || e); }).cancelBooking(id);
   }
 
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeForm(); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeForm();
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'p' || ev.key === 'P')) {
+      ev.preventDefault();
+      printYear();
+    }
+  });
 
   load();
 </script>

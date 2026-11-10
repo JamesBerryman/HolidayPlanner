@@ -197,6 +197,7 @@ test('a morning and an afternoon on the same day are both allowed', () => {
   assert.equal(data.bookings.length, 2);
   assert.equal(person(data, 'JB').booked, 20);
   assert.equal(person(data, 'JW').booked, 20);
+  assert.equal(data.bookings.every(function (b) { return b.clashOverride === false; }), true);
 
   assert.throws(function () {
     book(app, { person: 'JW', start: '2026-11-10', end: '2026-11-10', part: 'AM' });
@@ -311,6 +312,121 @@ test('dates outside the holiday year, backwards ranges, and weekends are refused
   assert.throws(function () {
     book(app, { person: 'XX', start: '2026-11-10', end: '2026-11-10' });
   }, /who is booking/);
+});
+
+test('an approved clash is allowed only with the box ticked and a note', () => {
+  const app = appWith({ JB: 80, JW: 80 });
+  book(app, { person: 'JB', start: '2026-11-16', end: '2026-11-16' });
+
+  assert.throws(function () {
+    book(app, { person: 'JW', start: '2026-11-16', end: '2026-11-18' });
+  }, /someone must be in/);
+  assert.equal(app.getData().bookings.length, 1);
+
+  assert.throws(function () {
+    book(app, { person: 'JW', start: '2026-11-16', end: '2026-11-18', clashOverride: true, note: '   ' });
+  }, /who approved you both being off/);
+  assert.equal(app.getData().bookings.length, 1);
+
+  const data = book(app, {
+    person: 'JW',
+    start: '2026-11-16',
+    end: '2026-11-18',
+    clashOverride: true,
+    note: 'Approved by Sam'
+  });
+  const byDate = {};
+  data.bookings.forEach(function (b) {
+    if (b.person === 'JW') byDate[b.date] = b;
+  });
+  assert.deepEqual(Object.keys(byDate).sort(), ['2026-11-16', '2026-11-17', '2026-11-18']);
+  assert.equal(byDate['2026-11-16'].clashOverride, true);
+  assert.equal(byDate['2026-11-16'].note, 'Approved by Sam');
+  assert.equal(byDate['2026-11-17'].clashOverride, false);
+  assert.equal(byDate['2026-11-18'].clashOverride, false);
+  const original = data.bookings.filter(function (b) { return b.person === 'JB'; })[0];
+  assert.equal(original.clashOverride, false);
+});
+
+test('the same morning is a clash, and your own booking stays blocked', () => {
+  const app = appWith({ JB: 80, JW: 80 });
+  book(app, { person: 'JB', start: '2026-11-19', end: '2026-11-19', part: 'AM' });
+  assert.throws(function () {
+    book(app, { person: 'JW', start: '2026-11-19', end: '2026-11-19', part: 'AM' });
+  }, /someone must be in/);
+  const data = book(app, {
+    person: 'JW',
+    start: '2026-11-19',
+    end: '2026-11-19',
+    part: 'AM',
+    clashOverride: true,
+    note: 'Approved by Sam'
+  });
+  assert.equal(data.bookings.filter(function (b) { return b.person === 'JW' && b.clashOverride; }).length, 1);
+
+  assert.throws(function () {
+    book(app, {
+      person: 'JB',
+      start: '2026-11-19',
+      end: '2026-11-19',
+      part: 'AM',
+      clashOverride: true,
+      note: 'Approved by Sam'
+    });
+  }, /you already have this booked/);
+});
+
+test('a free day does not need a note just because the box is ticked', () => {
+  const app = appWith({ JB: 40, JW: 40 });
+  const data = book(app, { person: 'JB', start: '2026-11-20', end: '2026-11-20', clashOverride: true, note: '' });
+  assert.equal(data.bookings[0].clashOverride, false);
+});
+
+test('an old Bookings tab gains the Clash override column without losing rows', () => {
+  const app = loadApp({
+    Settings: [
+      ['Setting', 'Value', 'Notes'],
+      ['Holiday year start', '2026-09-01', ''],
+      ['Holiday year end', '2027-08-31', ''],
+      ['Hours per full day', '8', ''],
+      ['Exam season start', '05-01', ''],
+      ['Exam season end', '06-30', ''],
+      ['Christmas closure days deducted', '2', '']
+    ],
+    People: [
+      ['Code', 'Name', 'Colour', 'Allowance hours'],
+      ['JB', 'James B', '#2563eb', '80'],
+      ['JW', 'James W', '#dc2626', '80']
+    ],
+    'Key Dates': [
+      ['Type', 'Start', 'End', 'Name'],
+      ['Christmas closure', '2026-12-21', '2027-01-01', 'Christmas closure']
+    ],
+    Bookings: [
+      ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at'],
+      ['old1', 'JB', '2026-11-12', 'Full', '8', 'dentist', 'FALSE', '2026-11-01 09:00']
+    ]
+  });
+  const before = app.getData();
+  assert.equal(before.bookings.length, 1);
+  assert.equal(before.bookings[0].clashOverride, false);
+  assert.equal(before.bookings[0].note, 'dentist');
+  assert.equal(person(before, 'JB').booked, 24);
+  const headers = app.SpreadsheetApp.getActive().getSheetByName('Bookings').getRange(1, 1, 1, 12).getValues()[0].map(String);
+  assert.ok(headers.indexOf('Clash override') !== -1);
+
+  const after = book(app, {
+    person: 'JW',
+    start: '2026-11-12',
+    end: '2026-11-12',
+    clashOverride: true,
+    note: 'Approved by Sam'
+  });
+  const oldRow = after.bookings.filter(function (b) { return b.id === 'old1'; })[0];
+  const newRow = after.bookings.filter(function (b) { return b.person === 'JW'; })[0];
+  assert.equal(oldRow.clashOverride, false);
+  assert.equal(newRow.clashOverride, true);
+  assert.equal(newRow.note, 'Approved by Sam');
 });
 
 test('the lock is taken for a booking and released even when it is refused', () => {

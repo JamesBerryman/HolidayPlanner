@@ -16,6 +16,7 @@ Work is 8am to 4pm, Monday to Friday.
 - A morning or an afternoon is half of that.
 - Each person's allowance for the year is **Allowance hours** on the People tab. It changes every year, so you type it in. The cards at the top show hours booked, hours left, and the same amounts in days.
 - You cannot both be off at the same time, because someone has to be in. One of you taking the morning and the other the afternoon on the same day is fine.
+- If someone has approved you both being off, the form names who is already away and on which days. Tick **Both off approved** and write who approved it in the note. You still cannot book over your own holiday. Those days are ringed on the calendar and the note shows in Upcoming holiday.
 - Weekends, bank holidays and the Christmas closure are skipped when you book a range. They do not use extra hours, and they are not a clash.
 - School holidays (half terms, Easter and summer) are shown in green. You can still book them. The dates are the Isle of Wight 2026/27 term dates, stored on the Key Dates tab so you can add next year yourself.
 - Exam season (May and June, set on Settings) is blocked unless you tick **Agreed exception** and write a note saying who agreed it.
@@ -57,11 +58,11 @@ You do not need any extra tools for this.
 | Settings | Holiday year start and end, hours per full day, exam season (`mm-dd`), Christmas closure days deducted |
 | People | Code, name, colour, allowance hours |
 | Key Dates | Bank holiday, School holiday, or Christmas closure. One row per range. |
-| Bookings | Filled in by the page. Don't edit the ID column. The closure deduction is not stored here. |
+| Bookings | Filled in by the page. Don't edit the ID column. The closure deduction is not stored here. **Clash override** is added on the end of this tab automatically when you open the page. |
 
 ### Update the live page after you change the code
 
-Saving in the editor is not enough for the shared link.
+Saving in the editor is not enough for the shared link. Copy the new `Code.gs` and `Index.html` over the old files (the HTML file in Apps Script is still named Index). You do not need to edit the Sheet, and you do not need to run setupSheet again. The next time the page loads it adds a **Clash override** column on the end of Bookings if that column is not there yet.
 
 1. **Deploy > Manage deployments**.
 2. Click the pencil on the web app.
@@ -75,6 +76,8 @@ If your Sheet was created before the Christmas closure setting existed, run `set
 ## Use the page
 
 The **Year** view is the default. **Month** switches to one month at a time. On a phone the months stack in one column. On a wider screen they sit in two or three columns.
+
+**Print year** (or Ctrl/Cmd+P while the page is focused) prints the year on landscape A4. The Google page wraps this app in a frame, and printing from inside that frame does not show the calendar, so the button opens a new browser tab and prints from there. Allow pop-ups if the browser asks. The printout has the title, the holiday-year dates, a short line of booked and remaining hours for each person, the legend, and the twelve months. Buttons, the booking form and the upcoming list stay off the paper unless you tick **Include upcoming list**. Colours are kept.
 
 Tap a working day to book it. You can set an end date to book a range. Weekends and blocked days inside the range are skipped. Half days show as a split cell: left is the morning, right is the afternoon. **Cancel** on a row in Upcoming holiday removes that one day.
 
@@ -105,7 +108,7 @@ The booking rules and the year-view dates are tested with Node. Apps Script cann
 npm test
 ```
 
-You need Node 18 or newer. There are no packages to install for the tests. They cover clashes, half days shared on one day, bank holidays, the Christmas closure (blocked days, no clash, and the 2 day allowance), the exam exception, the allowance limit, and the shape of the year grid.
+You need Node 18 or newer. There are no packages to install for the tests. They cover clashes (including an approved both-off day), half days shared on one day, bank holidays, the Christmas closure, the exam exception, the allowance limit, an older Bookings tab that does not yet have the Clash override column, and the shape of the year grid.
 
 `node preview/render.js` saves the screenshots. That needs Chrome and `puppeteer-core` (`npm install puppeteer-core`). You do not need it to run the tests.
 
