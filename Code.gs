@@ -1,8 +1,12 @@
 /**
  * Office Holiday Planner (Google Apps Script web app)
- * James B (blue) and James W (red).
  *
- * First time: run setupSheet() once from the Apps Script editor.
+ * Two people share one office: James B (JB, blue) and James W (JW, red).
+ * Their names, colours and allowances live on the People tab.
+ *
+ * The web page is Index.html. The first time you use a new Sheet, run
+ * setupSheet once from the editor. Running it again will not wipe anything;
+ * it only adds settings that older copies of the Sheet do not have yet.
  */
 
 const SHEET_SETTINGS = 'Settings';
@@ -14,6 +18,9 @@ const TYPE_BANK = 'Bank holiday';
 const TYPE_SCHOOL = 'School holiday';
 const TYPE_CLOSED = 'Christmas closure';
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']; // Monday down to Sunday
+
 /** Shows the web page. */
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
@@ -21,7 +28,11 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-/** Run this ONCE. It creates the tabs and fills in the 2026/27 dates. It never overwrites a tab that already exists. */
+/**
+ * Run this once on a new Sheet. It creates the tabs and fills in the
+ * 2026/27 dates. It never overwrites a tab that already exists.
+ * If the Christmas closure setting is missing, it adds just that row.
+ */
 function setupSheet() {
   const ss = SpreadsheetApp.getActive();
 
@@ -30,14 +41,19 @@ function setupSheet() {
     ['Holiday year end', '2027-08-31', 'Last day of the holiday year (yyyy-mm-dd)'],
     ['Hours per full day', '8', '8am-4pm. Change to 7.5 if there is an unpaid 30 min break'],
     ['Exam season start', '05-01', 'mm-dd (1 May)'],
-    ['Exam season end', '06-30', 'mm-dd (30 June)']
+    ['Exam season end', '06-30', 'mm-dd (30 June)'],
+    ['Christmas closure days deducted', '2', 'Full days taken off each person once per holiday year. The employer covers the rest, including 3 free days.']
   ]);
+  ensureSettings_(ss);
 
   makeSheet_(ss, SHEET_PEOPLE, ['Code', 'Name', 'Colour', 'Allowance hours'], [
     ['JB', 'James B', '#2563eb', '0'],
     ['JW', 'James W', '#dc2626', '0']
   ]);
 
+  // Isle of Wight 2026/27: half terms, Easter, summer, bank holidays,
+  // and the two-week Christmas shutdown (weeks of 21 Dec and 28 Dec).
+  // Back in the office on Monday 4 Jan 2027. Add next year's rows yourself.
   makeSheet_(ss, SHEET_DATES, ['Type', 'Start', 'End', 'Name'], [
     [TYPE_BANK, '2026-12-25', '2026-12-25', 'Christmas Day'],
     [TYPE_BANK, '2026-12-28', '2026-12-28', 'Boxing Day (substitute day)'],
@@ -62,6 +78,21 @@ function setupSheet() {
   if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
 }
 
+/** Adds settings that were introduced after the Sheet was first set up. Does not change existing values. */
+function ensureSettings_(ss) {
+  const sh = ss.getSheetByName(SHEET_SETTINGS);
+  if (!sh) return;
+  const wanted = [
+    ['Christmas closure days deducted', '2', 'Full days taken off each person once per holiday year. The employer covers the rest, including 3 free days.']
+  ];
+  const have = sh.getDataRange().getValues().map(function (row) { return String(row[0]).trim(); });
+  wanted.forEach(function (row) {
+    if (have.indexOf(row[0]) !== -1) return;
+    const at = sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  });
+}
+
 function makeSheet_(ss, name, headers, rows) {
   if (ss.getSheetByName(name)) return;
   const sh = ss.insertSheet(name);
@@ -80,76 +111,203 @@ function readTable_(name) {
   const values = sh.getDataRange().getValues();
   const headers = values.shift().map(String);
   return values
-    .filter(r => r.join('').trim() !== '')
-    .map(r => {
+    .filter(function (r) { return r.join('').trim() !== ''; })
+    .map(function (r) {
       const o = {};
-      headers.forEach((h, i) => { o[h] = r[i]; });
+      headers.forEach(function (h, i) { o[h] = r[i]; });
       return o;
     });
 }
 
+/** A cell from the Sheet may be plain text or a real date. */
+function isDate_(v) {
+  return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime());
+}
+
 /** Turns a cell (text or a real date) into 'yyyy-mm-dd'. */
 function ds_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (isDate_(v)) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return String(v).trim();
 }
 
 /** Turns a cell into 'mm-dd'. */
 function md_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'MM-dd');
+  if (isDate_(v)) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'MM-dd');
   const s = String(v).trim();
   return s.length > 5 ? s.slice(-5) : s;
 }
 
+/**
+ * Blank means 2 days (the usual arrangement).
+ * A negative number or a word that is not a number means 0, so a typo cannot add hours.
+ */
+function closureDays_(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return 2;
+  const n = Number(value);
+  if (!isFinite(n) || n < 0) return 0;
+  return n;
+}
+
 function getSettings_() {
   const s = {};
-  readTable_(SHEET_SETTINGS).forEach(r => { s[String(r['Setting']).trim()] = r['Value']; });
+  readTable_(SHEET_SETTINGS).forEach(function (r) { s[String(r['Setting']).trim()] = r['Value']; });
   return {
     yearStart: ds_(s['Holiday year start']),
     yearEnd: ds_(s['Holiday year end']),
     hoursFull: Number(s['Hours per full day']) || 8,
     examStart: md_(s['Exam season start'] || '05-01'),
-    examEnd: md_(s['Exam season end'] || '06-30')
+    examEnd: md_(s['Exam season end'] || '06-30'),
+    closureDays: closureDays_(s['Christmas closure days deducted'])
   };
+}
+
+/**
+ * The Christmas shutdown is not booked day by day.
+ * If a "Christmas closure" row overlaps this holiday year, each person
+ * loses closureDays x hours-per-full-day, once for the whole year.
+ * Two closure rows in the same year still count once. The closed days
+ * themselves stay blocked and do not use any more hours.
+ */
+function closureDeduction_(settings, keyDates) {
+  const overlaps = keyDates.some(function (k) {
+    return k.type === TYPE_CLOSED && k.start <= settings.yearEnd && k.end >= settings.yearStart;
+  });
+  if (!overlaps) return { applies: false, days: 0, hours: 0 };
+  const days = settings.closureDays;
+  return { applies: true, days: days, hours: days * settings.hoursFull };
 }
 
 /** Everything the page needs. Called by the web page. */
 function getData() {
   const s = getSettings_();
-  const bookings = readTable_(SHEET_BOOKINGS).map(b => ({
-    id: String(b['ID']),
-    person: String(b['Person']).trim(),
-    date: ds_(b['Date']),
-    part: String(b['Part']).trim(),
-    hours: Number(b['Hours']) || 0,
-    note: String(b['Note'] || ''),
-    examOverride: String(b['Exam override']).toUpperCase() === 'TRUE'
-  }));
-  const people = readTable_(SHEET_PEOPLE).map(p => {
+  const bookings = readTable_(SHEET_BOOKINGS).map(function (b) {
+    return {
+      id: String(b['ID']),
+      person: String(b['Person']).trim(),
+      date: ds_(b['Date']),
+      part: String(b['Part']).trim(),
+      hours: Number(b['Hours']) || 0,
+      note: String(b['Note'] || ''),
+      examOverride: String(b['Exam override']).toUpperCase() === 'TRUE'
+    };
+  });
+  const keyDates = readTable_(SHEET_DATES).map(function (d) {
+    return {
+      type: String(d['Type']).trim(),
+      start: ds_(d['Start']),
+      end: ds_(d['End'] || d['Start']),
+      name: String(d['Name'] || '')
+    };
+  });
+  const closure = closureDeduction_(s, keyDates);
+  const people = readTable_(SHEET_PEOPLE).map(function (p) {
     const code = String(p['Code']).trim();
     const allowance = Number(p['Allowance hours']) || 0;
-    const booked = bookings
-      .filter(b => b.person === code && b.date >= s.yearStart && b.date <= s.yearEnd)
-      .reduce((sum, b) => sum + b.hours, 0);
-    return { code, name: String(p['Name']), colour: String(p['Colour'] || '#64748b'),
-             allowance, booked, remaining: allowance - booked };
+    const holidayHours = bookings
+      .filter(function (b) { return b.person === code && b.date >= s.yearStart && b.date <= s.yearEnd; })
+      .reduce(function (sum, b) { return sum + b.hours; }, 0);
+    // Booked includes the one-off Christmas closure deduction.
+    const booked = holidayHours + closure.hours;
+    return {
+      code: code,
+      name: String(p['Name']),
+      colour: String(p['Colour'] || '#64748b'),
+      allowance: allowance,
+      booked: booked,
+      remaining: allowance - booked
+    };
   });
-  const keyDates = readTable_(SHEET_DATES).map(d => ({
-    type: String(d['Type']).trim(),
-    start: ds_(d['Start']),
-    end: ds_(d['End'] || d['Start']),
-    name: String(d['Name'] || '')
-  }));
   return Object.assign({}, s, {
-    people, bookings, keyDates,
-    today: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')
+    people: people,
+    bookings: bookings,
+    keyDates: keyDates,
+    closure: closure,
+    today: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+    yearMonths: buildYearMonths_(s.yearStart, s.yearEnd)
   });
+}
+
+/* ---------- year view ---------- */
+
+/**
+ * Builds the month blocks for the year view.
+ *
+ * Each month is drawn like the Isle of Wight term-dates poster:
+ * weekdays run DOWN the left (Monday first) and the weeks run ACROSS
+ * as columns. 1 September 2026 is a Tuesday, so it sits on the Tuesday
+ * row of the first column and the Monday above it is empty.
+ *
+ * Every calendar month from the start month through the end month is
+ * included. Days outside the exact start and end dates stay in the grid
+ * (so the shape does not break) but inYear is false, and the page will
+ * not let you book them.
+ *
+ * The tests call this directly. The page receives the same thing from getData.
+ */
+function buildYearMonths_(yearStart, yearEnd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(yearStart)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(yearEnd))) {
+    return [];
+  }
+  const start = yearStart.split('-').map(Number);
+  const end = yearEnd.split('-').map(Number);
+  if (start[1] < 1 || start[1] > 12 || end[1] < 1 || end[1] > 12) return [];
+
+  const months = [];
+  let y = start[0];
+  let m = start[1];
+  let guard = 0;
+  while ((y < end[0] || (y === end[0] && m <= end[1])) && guard < 36) {
+    months.push(buildMonthBlock_(y, m, yearStart, yearEnd));
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+    guard += 1;
+  }
+  return months;
+}
+
+function buildMonthBlock_(year, month, yearStart, yearEnd) {
+  const dim = daysInMonth_(year, month);
+  const first = isoDate_(year, month, 1);
+  // dayOfWeek_ is 0 = Sunday. This converts it so 0 = Monday.
+  const firstRow = (dayOfWeek_(first) + 6) % 7;
+  const columns = Math.floor((firstRow + dim - 1) / 7) + 1;
+  const rows = [];
+  for (let r = 0; r < 7; r++) {
+    const cells = [];
+    for (let c = 0; c < columns; c++) cells.push(null);
+    rows.push({ label: WEEKDAY_LABELS[r], cells: cells });
+  }
+  for (let day = 1; day <= dim; day++) {
+    const offset = firstRow + (day - 1);
+    const date = isoDate_(year, month, day);
+    rows[offset % 7].cells[Math.floor(offset / 7)] = {
+      date: date,
+      day: day,
+      inYear: date >= yearStart && date <= yearEnd
+    };
+  }
+  return {
+    year: year,
+    month: month,
+    title: MONTH_NAMES[month - 1] + ' ' + year,
+    columns: columns,
+    rows: rows
+  };
+}
+
+function daysInMonth_(year, month) {
+  // Day 0 of the next month is the last day of this month.
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function isoDate_(year, month, day) {
+  return year + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day;
 }
 
 /* ---------- booking rules ---------- */
 
 function halves_(part) { return part === 'Full' ? ['AM', 'PM'] : [part]; }
-function overlaps_(a, b) { return halves_(a).some(h => halves_(b).indexOf(h) !== -1); }
+function overlaps_(a, b) { return halves_(a).some(function (h) { return halves_(b).indexOf(h) !== -1; }); }
 
 function dayOfWeek_(ds) {
   const p = ds.split('-').map(Number);
@@ -165,14 +323,18 @@ function addDays_(ds, n) {
 /**
  * Books holiday. Called by the web page.
  * req = { person:'JB', start:'2027-02-15', end:'2027-02-19', part:'Full'|'AM'|'PM', note:'', examOverride:false }
- * Weekends, bank holidays and the Christmas closure inside the range are skipped automatically.
+ *
+ * Weekends, bank holidays and the Christmas closure inside the range are
+ * skipped. Closure days are not a clash: both people are meant to be off,
+ * and the allowance for that shutdown is taken once for the year
+ * (see closureDeduction_), not from these days.
  */
 function bookHoliday(req) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const data = getData();
-    const person = data.people.find(p => p.code === req.person);
+    const person = data.people.find(function (p) { return p.code === req.person; });
     if (!person) throw new Error('Pick who is booking first.');
     const part = ['Full', 'AM', 'PM'].indexOf(req.part) !== -1 ? req.part : 'Full';
     const re = /^\d{4}-\d{2}-\d{2}$/;
@@ -192,15 +354,17 @@ function bookHoliday(req) {
     for (let d = start, guard = 0; d <= end && guard < 400; d = addDays_(d, 1), guard++) {
       const dow = dayOfWeek_(d);
       if (dow === 0 || dow === 6) continue;
-      const blocked = data.keyDates.find(k => (k.type === TYPE_BANK || k.type === TYPE_CLOSED) && d >= k.start && d <= k.end);
-      if (blocked) continue; // not a working day, no hours needed
+      const blocked = data.keyDates.find(function (k) {
+        return (k.type === TYPE_BANK || k.type === TYPE_CLOSED) && d >= k.start && d <= k.end;
+      });
+      if (blocked) continue; // not a working day, and not a clash
 
-      const mine = data.bookings.find(b => b.person === person.code && b.date === d && overlaps_(b.part, part));
+      const mine = data.bookings.find(function (b) { return b.person === person.code && b.date === d && overlaps_(b.part, part); });
       if (mine) { problems.push(d + ': you already have this booked.'); continue; }
 
-      const other = data.bookings.find(b => b.person !== person.code && b.date === d && overlaps_(b.part, part));
+      const other = data.bookings.find(function (b) { return b.person !== person.code && b.date === d && overlaps_(b.part, part); });
       if (other) {
-        const o = data.people.find(p => p.code === other.person);
+        const o = data.people.find(function (p) { return p.code === other.person; });
         problems.push(d + ': ' + (o ? o.name : other.person) + ' is already off (' + other.part + '), so someone must be in.');
         continue;
       }
@@ -223,10 +387,12 @@ function bookHoliday(req) {
     }
 
     const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
-    const rows = days.map(d => [
-      Utilities.getUuid().slice(0, 8), person.code, d, part, String(hoursEach), note,
-      (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE', now
-    ]);
+    const rows = days.map(function (d) {
+      return [
+        Utilities.getUuid().slice(0, 8), person.code, d, part, String(hoursEach), note,
+        (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE', now
+      ];
+    });
     const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows);
     SpreadsheetApp.flush();
@@ -236,7 +402,7 @@ function bookHoliday(req) {
   }
 }
 
-/** Cancels one booked day. Called by the web page. */
+/** Cancels one booked day. Called by the web page. The Christmas closure deduction is not a booking, so it cannot be cancelled here. */
 function cancelBooking(id) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

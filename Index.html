@@ -2,56 +2,190 @@
 <html>
 <head>
 <base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
 <style>
-  :root { --bank:#e9d5ff; --school:#bbf7d0; --closed:#fde68a; --exam:#fb923c; }
+  /* Same colours in the year view and the month view.
+     School holidays are green, bank holidays purple, the Christmas
+     shutdown yellow, and exam season is an orange corner. */
+  :root {
+    --bank: #d8b4fe;
+    --school: #86efac;
+    --closed: #fde047;
+    --exam: #fb923c;
+    --ink: #0f172a;
+    --muted: #64748b;
+  }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 22px; margin: 4px 0 14px; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    background: #f8fafc;
+    color: var(--ink);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
   .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-top: 6px solid; }
   .card h2 { margin: 0 0 6px; font-size: 16px; }
-  .stat { display: flex; justify-content: space-between; font-size: 14px; margin: 2px 0; }
+  .stat { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin: 2px 0; }
   .stat b { font-size: 16px; }
+  .muted { color: var(--muted); }
+  .closure-line {
+    margin: 6px 0;
+    font-size: 13px;
+    font-weight: 700;
+    background: var(--closed);
+    color: #713f12;
+    border-radius: 6px;
+    padding: 4px 8px;
+  }
   .bar { height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 8px; }
   .bar div { height: 100%; }
-  .who { margin: 14px 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .who { margin: 14px 0 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   .who button { border: 2px solid; background: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: pointer; }
   .who button.on { color: #fff; }
-  .nav { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
-  .nav h3 { margin: 0; font-size: 18px; }
+  .hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 14px 0 8px; flex-wrap: wrap; }
+  .toggle { display: inline-flex; background: #e2e8f0; border-radius: 999px; padding: 3px; }
+  .toggle button { border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; color: #475569; font-size: 14px; }
+  .toggle button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .nav { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+  .nav h2 { margin: 0; font-size: 18px; text-align: center; flex: 1; }
   .nav button { border: 0; background: #e2e8f0; border-radius: 8px; padding: 8px 14px; font-size: 16px; cursor: pointer; }
+
+  /* Month view: a normal calendar, Monday in the first column. */
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-  .dow { text-align: center; font-size: 12px; font-weight: 600; color: #64748b; padding: 4px 0; }
-  .day { background: #fff; border-radius: 8px; min-height: 74px; padding: 4px; position: relative; display: flex; flex-direction: column; border: 2px solid transparent; }
-  .day.work { cursor: pointer; }
-  .day.work:hover { border-color: #94a3b8; }
-  .day.weekend { background: #f1f5f9; color: #94a3b8; }
-  .day.empty { background: transparent; }
-  .day.today { border-color: #0f172a; }
-  .day.bank { background: var(--bank); }
-  .day.school { background: var(--school); }
-  .day.closed { background: var(--closed); }
-  .day.exam { box-shadow: inset 0 -3px 0 var(--exam); }
-  .num { font-size: 13px; font-weight: 600; }
-  .lbl { font-size: 10px; line-height: 1.15; color: #334155; margin-top: 2px; overflow: hidden; }
-  .slots { margin-top: auto; display: flex; gap: 2px; height: 16px; }
-  .slot { flex: 1; border-radius: 4px; font-size: 10px; color: #fff; text-align: center; line-height: 16px; font-weight: 700; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; margin: 12px 0; color: #334155; }
+  .dow { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); padding: 4px 0; }
+
+  /* Year view: up to three month blocks across, like the council poster.
+     Weekdays run down the left of each block. Weeks run across. */
+  .yeargrid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  .month { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+  .mh {
+    margin: 0;
+    background: #0f172a;
+    color: #fff;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: 8px 6px;
+  }
+  .mgrid {
+    display: grid;
+    grid-template-columns: 1.5em repeat(var(--cols), minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
+  }
+  .yl {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .yl.we { color: #94a3b8; }
+
+  /* A day cell. Used by both views. Buttons so a tap on a phone works. */
+  .day, .yc {
+    background-color: #fff;
+    border-radius: 6px;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    appearance: none;
+    -webkit-appearance: none;
+    touch-action: manipulation;
+  }
+  .day { min-height: 74px; border-radius: 8px; }
+  .yc { min-height: 44px; border-radius: 4px; }
+  .day.work, .yc.work { cursor: pointer; }
+  .day.work:hover, .yc.work:hover { outline: 2px solid #94a3b8; outline-offset: -2px; }
+  .day:focus-visible, .yc:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+  .day.empty, .yc.blank { background: transparent; }
+  .day.weekend, .yc.weekend {
+    color: #64748b;
+    background-image: repeating-linear-gradient(-45deg, transparent, transparent 3px, rgba(15,23,42,.07) 3px, rgba(15,23,42,.07) 5px);
+  }
+  .day.school, .yc.school { background-color: var(--school); }
+  .day.bank, .yc.bank { background-color: var(--bank); color: #3b0764; }
+  .day.closed, .yc.closed { background-color: var(--closed); color: #713f12; }
+  /* A bank holiday inside the shutdown stays yellow, with a purple bar. */
+  .day.closed.bank, .yc.closed.bank { background-color: var(--closed); box-shadow: inset 0 3px 0 #7e22ce; }
+  .day.today, .yc.today { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+  .day.out, .yc.out { opacity: .4; }
+  .day.exam::after, .yc.exam::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    border-top: 9px solid var(--exam);
+    border-left: 9px solid transparent;
+    pointer-events: none;
+  }
+  .day.school.booked, .yc.school.booked { box-shadow: inset 4px 0 0 #166534; }
+  .num { font-size: 12px; font-weight: 800; line-height: 1.2; padding: 2px 3px 0; }
+  .day .num { font-size: 13px; }
+  .lbl { font-size: 10px; line-height: 1.15; padding: 0 3px; overflow: hidden; }
+  .booked, .booked .num, .booked .lbl, .booked .tag { color: #fff; }
+  .foot { margin-top: auto; display: flex; gap: 2px; min-height: 14px; }
+  .foot i {
+    flex: 1;
+    font-style: normal;
+    font-size: 9px;
+    font-weight: 800;
+    text-align: center;
+    line-height: 14px;
+    color: #fff;
+    border-radius: 2px;
+  }
+  .foot i.free { background: transparent; color: #94a3b8; box-shadow: inset 0 0 0 1px rgba(15,23,42,.15); }
+  .tag { display: block; width: 100%; text-align: center; font-size: 10px; font-weight: 800; padding-bottom: 2px; letter-spacing: .03em; }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 12px;
+    margin: 0 0 12px;
+    color: #334155;
+    background: #fff;
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .sw { width: 16px; height: 16px; border-radius: 3px; display: inline-block; flex: none; position: relative; }
+  .sw.exam-sw { background: #fff; border: 1px solid #e2e8f0; }
+  .sw.exam-sw::after { content: ""; position: absolute; top: 0; right: 0; border-top: 8px solid var(--exam); border-left: 8px solid transparent; }
+  .sw.today-sw { background: #fff; outline: 2px solid var(--ink); outline-offset: -2px; }
+  .sw.weekend-sw { background-color: #f8fafc; background-image: repeating-linear-gradient(-45deg, transparent, transparent 2px, rgba(15,23,42,.18) 2px, rgba(15,23,42,.18) 3px); border: 1px solid #e2e8f0; }
+  .sw.split-sw, .sw.both-sw { display: inline-flex; overflow: hidden; padding: 0; background: #fff; border: 1px solid #e2e8f0; }
+  .sw.split-sw b, .sw.both-sw b { flex: 1; height: 100%; }
   .list { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-top: 12px; }
   .list h3 { margin: 0 0 8px; font-size: 16px; }
   .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; gap: 8px; }
   .row:last-child { border-bottom: 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-  .x { border: 0; background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 12px; }
-  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .x { border: 0; background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 12px; flex: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: flex-start; justify-content: center; padding: 16px; overflow-y: auto; }
   .overlay.show { display: flex; }
-  .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 380px; }
+  .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 380px; margin: 24px auto; }
   .modal h3 { margin: 0 0 10px; }
   .modal label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-  .modal input, .modal select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+  .modal input, .modal select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
+  .hours { color: var(--muted); font-size: 13px; margin-top: 4px; }
   .modal .chk { display: flex; gap: 8px; align-items: center; font-weight: 600; font-size: 13px; margin-top: 10px; }
   .modal .chk input { width: auto; }
   .examwarn { display: none; background: #fff7ed; border: 1px solid var(--exam); border-radius: 8px; padding: 8px; font-size: 13px; margin-top: 10px; }
@@ -59,12 +193,24 @@
   .btns button { flex: 1; padding: 10px; border: 0; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
   .primary { color: #fff; }
   .err { color: #b91c1c; font-size: 13px; white-space: pre-line; margin-top: 8px; }
-  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: none; }
+  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: none; max-width: 90vw; text-align: center; z-index: 2; }
   .existing { font-size: 13px; margin-top: 8px; }
+
+  @media (min-width: 700px) {
+    .yeargrid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1050px) {
+    .yeargrid { grid-template-columns: 1fr 1fr 1fr; }
+  }
   @media (max-width: 600px) {
+    .wrap { padding: 12px; }
     .cards { grid-template-columns: 1fr; }
     .day { min-height: 56px; }
+    .yc { min-height: 48px; }
     .lbl { display: none; }
+    .nav h2 { font-size: 15px; }
+    .toolbar { align-items: stretch; }
+    .toggle { align-self: center; }
   }
 </style>
 </head>
@@ -74,15 +220,22 @@
   <div class="cards" id="cards">Loading…</div>
 
   <div class="who" id="who"></div>
+  <p class="hint">Tap a working day to book it. You can't both be off on the same working day. Weekends, bank holidays and the Christmas closure are already covered.</p>
 
-  <div class="nav">
-    <button onclick="move(-1)">‹</button>
-    <h3 id="title"></h3>
-    <button onclick="move(1)">›</button>
+  <div class="toolbar">
+    <div class="toggle" role="group" aria-label="Calendar layout">
+      <button type="button" id="modeYear" onclick="setMode('year')">Year</button>
+      <button type="button" id="modeMonth" onclick="setMode('month')">Month</button>
+    </div>
+    <div class="nav">
+      <button type="button" id="prev" onclick="move(-1)" aria-label="Previous month">‹</button>
+      <h2 id="title"></h2>
+      <button type="button" id="next" onclick="move(1)" aria-label="Next month">›</button>
+    </div>
   </div>
-  <div class="grid" id="grid"></div>
 
   <div class="legend" id="legend"></div>
+  <div id="cal"></div>
 
   <div class="list">
     <h3>Upcoming holiday</h3>
@@ -104,7 +257,8 @@
       <option value="AM">Morning (half day)</option>
       <option value="PM">Afternoon (half day)</option>
     </select>
-    <label>Note (optional)</label>
+    <div class="hours" id="fHours"></div>
+    <label>Note (optional, except in exam season)</label>
     <input type="text" id="fNote" placeholder="e.g. Dentist, trip away">
     <div class="examwarn" id="fExam">
       These dates fall in exam season. Holiday then needs to be arranged first.
@@ -112,8 +266,8 @@
     </div>
     <div class="err" id="fErr"></div>
     <div class="btns">
-      <button onclick="closeForm()" style="background:#e2e8f0">Cancel</button>
-      <button class="primary" id="fGo" onclick="submitForm()">Book</button>
+      <button type="button" onclick="closeForm()" style="background:#e2e8f0">Cancel</button>
+      <button type="button" class="primary" id="fGo" onclick="submitForm()">Book</button>
     </div>
   </div>
 </div>
@@ -121,8 +275,14 @@
 
 <script>
   var D = null, view = null;
-  var me = localStorage.getItem('hp_me') || 'JB';
+  var me = 'JB';
+  var mode = 'year';
+  try { me = localStorage.getItem('hp_me') || 'JB'; } catch (e) {}
+  try { mode = localStorage.getItem('hp_mode') || 'year'; } catch (e) {}
+  if (mode !== 'month') mode = 'year';
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var DOW_NAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function key(y, m, d) { return y + '-' + pad(m + 1) + '-' + pad(d); }
@@ -131,38 +291,75 @@
     var d = new Date(p[0], p[1] - 1, p[2]);
     return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   }
-  function hrs(h) { return (Math.round(h * 10) / 10) + 'h'; }
-  function days(h) { return Math.round(h / D.hoursFull * 10) / 10; }
-  function person(code) { return D.people.filter(function (p) { return p.code === code; })[0] || { name: code, colour: '#64748b' }; }
+  function pretty(ds) {
+    var p = ds.split('-').map(Number);
+    return p[2] + ' ' + SHORT[p[1] - 1] + ' ' + p[0];
+  }
+  function hrs(h) {
+    var n = Math.round(Number(h) * 100) / 100;
+    return n + 'h';
+  }
+  function dayCount(h) { return Math.round(h / D.hoursFull * 10) / 10; }
+  function dayWord(n) {
+    var r = Math.round(Number(n) * 10) / 10;
+    return r + (r === 1 ? ' day' : ' days');
+  }
+  function person(code) { return D.people.filter(function (p) { return p.code === code; })[0] || { name: code, colour: '#64748b', code: code }; }
   function keyDatesOn(ds) { return D.keyDates.filter(function (k) { return ds >= k.start && ds <= k.end; }); }
   function inExam(ds) { var md = ds.slice(5); return md >= D.examStart && md <= D.examEnd; }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // Same weekday rule as dayOfWeek_ in Code.gs. UTC so the phone's timezone cannot move a date.
+  function utcDow(ds) {
+    var p = ds.split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
+  }
 
   function toast(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; setTimeout(function () { m.style.display = 'none'; }, 2500); }
   function fail(e) { document.getElementById('cards').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; }
 
   function load() {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      fail({ message: 'Open the deployed web app link. This page cannot load the Sheet on its own.' });
+      return;
+    }
     google.script.run.withSuccessHandler(function (r) {
       D = r;
       if (!D.people.some(function (p) { return p.code === me; }) && D.people.length) me = D.people[0].code;
-      if (!view) { var t = D.today.split('-').map(Number); view = { y: t[0], m: t[1] - 1 }; }
+      if (!view) { var t = String(D.today || '2026-09-01').split('-').map(Number); view = { y: t[0], m: t[1] - 1 }; }
       render();
     }).withFailureHandler(fail).getData();
   }
 
-  function move(n) { view.m += n; if (view.m < 0) { view.m = 11; view.y--; } if (view.m > 11) { view.m = 0; view.y++; } renderCal(); }
-  function setMe(c) { me = c; localStorage.setItem('hp_me', c); renderWho(); }
+  function move(n) {
+    if (mode !== 'month') return;
+    view.m += n;
+    if (view.m < 0) { view.m = 11; view.y--; }
+    if (view.m > 11) { view.m = 0; view.y++; }
+    renderCal();
+  }
+  function setMe(c) { me = c; try { localStorage.setItem('hp_me', c); } catch (e) {} renderWho(); }
+  function setMode(next) {
+    mode = next === 'month' ? 'month' : 'year';
+    try { localStorage.setItem('hp_mode', mode); } catch (e) {}
+    renderCal();
+  }
 
-  function render() { renderCards(); renderWho(); renderCal(); renderLegend(); renderUpcoming(); }
+  function render() { renderCards(); renderWho(); renderLegend(); renderCal(); renderUpcoming(); }
 
   function renderCards() {
     document.getElementById('cards').innerHTML = D.people.map(function (p) {
-      var pct = p.allowance ? Math.min(100, p.booked / p.allowance * 100) : 0;
+      var pct = p.allowance ? Math.min(100, Math.max(0, p.booked / p.allowance * 100)) : 0;
+      var closure = '';
+      if (D.closure && D.closure.hours > 0) {
+        closure = '<div class="closure-line">Christmas closure: ' + hrs(D.closure.hours) + ' (' + dayWord(D.closure.days) + ')</div>';
+      }
       return '<div class="card" style="border-color:' + p.colour + '">' +
         '<h2>' + esc(p.name) + '</h2>' +
-        '<div class="stat"><span>Booked</span><b>' + hrs(p.booked) + ' (' + days(p.booked) + ' days)</b></div>' +
-        '<div class="stat"><span>Remaining</span><b>' + hrs(p.remaining) + ' (' + days(p.remaining) + ' days)</b></div>' +
-        '<div class="stat" style="color:#64748b"><span>Allowance</span><span>' + hrs(p.allowance) + '</span></div>' +
+        '<div class="stat"><span>Booked</span><b>' + hrs(p.booked) + ' (' + dayWord(dayCount(p.booked)) + ')</b></div>' +
+        closure +
+        '<div class="stat"><span>Remaining</span><b>' + hrs(p.remaining) + ' (' + dayWord(dayCount(p.remaining)) + ')</b></div>' +
+        '<div class="stat muted"><span>Allowance</span><span>' + hrs(p.allowance) + '</span></div>' +
         '<div class="bar"><div style="width:' + pct + '%;background:' + p.colour + '"></div></div></div>';
     }).join('');
   }
@@ -170,67 +367,205 @@
   function renderWho() {
     document.getElementById('who').innerHTML = '<span>Booking as:</span>' + D.people.map(function (p) {
       var on = p.code === me;
-      return '<button class="' + (on ? 'on' : '') + '" style="border-color:' + p.colour + ';' + (on ? 'background:' + p.colour : 'color:' + p.colour) + '" onclick="setMe(\'' + p.code + '\')">' + esc(p.name) + '</button>';
+      return '<button type="button" class="' + (on ? 'on' : '') + '" style="border-color:' + p.colour + ';' + (on ? 'background:' + p.colour : 'color:' + p.colour) + '" onclick="setMe(\'' + String(p.code).replace(/'/g, '') + '\')">' + esc(p.name) + '</button>';
     }).join('');
   }
 
-  function renderCal() {
-    document.getElementById('title').textContent = MONTHS[view.m] + ' ' + view.y;
-    var html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function (d) { return '<div class="dow">' + d + '</div>'; }).join('');
-    var first = new Date(view.y, view.m, 1);
-    var offset = (first.getDay() + 6) % 7;
-    var count = new Date(view.y, view.m + 1, 0).getDate();
-    for (var i = 0; i < offset; i++) html += '<div class="day empty"></div>';
-    for (var d = 1; d <= count; d++) {
-      var ds = key(view.y, view.m, d);
-      var dow = new Date(view.y, view.m, d).getDay();
-      var weekend = dow === 0 || dow === 6;
-      var kd = keyDatesOn(ds);
-      var cls = ['day'];
-      var bank = kd.filter(function (k) { return k.type === 'Bank holiday'; })[0];
-      var closed = kd.filter(function (k) { return k.type === 'Christmas closure'; })[0];
-      var school = kd.filter(function (k) { return k.type === 'School holiday'; })[0];
-      if (weekend) cls.push('weekend');
-      else if (bank) cls.push('bank');
-      else if (closed) cls.push('closed');
-      else if (school) cls.push('school');
-      var bookable = !weekend && !bank && !closed;
-      if (bookable) cls.push('work');
-      if (!weekend && inExam(ds)) cls.push('exam');
-      if (ds === D.today) cls.push('today');
-      var label = (!weekend && (bank || closed || school)) ? (bank || closed || school).name : '';
+  function slotsFor(ds) {
+    var am = null, pm = null;
+    D.bookings.forEach(function (b) {
+      if (b.date !== ds) return;
+      if (b.part === 'Full' || b.part === 'AM') am = b;
+      if (b.part === 'Full' || b.part === 'PM') pm = b;
+    });
+    return { am: am, pm: pm };
+  }
 
-      var slots = '';
-      if (bookable) {
-        var b = D.bookings.filter(function (x) { return x.date === ds; });
-        var am = b.filter(function (x) { return x.part === 'Full' || x.part === 'AM'; })[0];
-        var pm = b.filter(function (x) { return x.part === 'Full' || x.part === 'PM'; })[0];
-        if (am || pm) {
-          slots = '<div class="slots">' +
-            '<div class="slot" style="background:' + (am ? person(am.person).colour : 'transparent') + '">' + (am ? am.person : '') + '</div>' +
-            '<div class="slot" style="background:' + (pm ? person(pm.person).colour : 'transparent') + '">' + (pm ? pm.person : '') + '</div></div>';
-        }
-      }
-      html += '<div class="' + cls.join(' ') + '"' + (bookable ? ' onclick="openForm(\'' + ds + '\')"' : '') + ' title="' + esc(label) + '">' +
-        '<div class="num">' + d + '</div>' + (label ? '<div class="lbl">' + esc(label) + '</div>' : '') + slots + '</div>';
+  function describeSlots(slots) {
+    if (!slots.am && !slots.pm) return '';
+    function one(b, when) {
+      if (!b) return when + ' free';
+      var note = b.note ? ' (' + b.note + ')' : '';
+      return person(b.person).name + ' ' + when + note;
     }
-    document.getElementById('grid').innerHTML = html;
+    if (slots.am && slots.pm && slots.am.person === slots.pm.person) return one(slots.am, 'full day');
+    return one(slots.am, 'morning') + ', ' + one(slots.pm, 'afternoon');
+  }
+
+  /**
+   * What a date means: weekend, school holiday, bank holiday, closure, exam.
+   * Closure wins the background over a bank holiday that falls inside it.
+   * Both people are shown as off on closure days. That is not a clash.
+   */
+  function classify(ds) {
+    var weekend = utcDow(ds) === 0 || utcDow(ds) === 6;
+    var kd = keyDatesOn(ds);
+    var bank = kd.filter(function (k) { return k.type === 'Bank holiday'; })[0] || null;
+    var closed = kd.filter(function (k) { return k.type === 'Christmas closure'; })[0] || null;
+    var school = kd.filter(function (k) { return k.type === 'School holiday'; })[0] || null;
+    var inYear = ds >= D.yearStart && ds <= D.yearEnd;
+    var bookable = inYear && !weekend && !bank && !closed;
+    var exam = inYear && !weekend && inExam(ds);
+    var slots = slotsFor(ds);
+    var bits = [];
+    if (!inYear) bits.push('Outside this holiday year');
+    if (bank) bits.push(bank.name);
+    if (closed) bits.push(closed.name + ' (both off)');
+    else if (school) bits.push(school.name);
+    if (weekend && !bits.length) bits.push('Weekend');
+    if (exam) bits.push('Exam season');
+    var slotText = describeSlots(slots);
+    if (slotText && !closed) bits.push(slotText);
+    var lbl = '';
+    if (bank) lbl = bank.name;
+    else if (closed) lbl = closed.name;
+    else if (school) lbl = school.name;
+    return {
+      weekend: weekend, bank: bank, closed: closed, school: school && !closed && !bank,
+      inYear: inYear, bookable: bookable, exam: exam, slots: slots,
+      label: bits.filter(Boolean).join(' · '), lbl: lbl
+    };
+  }
+
+  function bothOffHtml() {
+    return '<span class="foot both">' + D.people.map(function (p) {
+      return '<i style="background:' + p.colour + '">' + esc(p.code) + '</i>';
+    }).join('') + '</span>';
+  }
+
+  function splitHtml(slots) {
+    function half(b, which) {
+      if (!b) return '<i class="free">' + which + '</i>';
+      return '<i style="background:' + person(b.person).colour + '">' + esc(b.person) + '</i>';
+    }
+    return '<span class="foot halves">' + half(slots.am, 'AM') + half(slots.pm, 'PM') + '</span>';
+  }
+
+  /** Classes, colours and the little AM/PM or "both off" footer for one date. */
+  function paint(ds, dayNum) {
+    var info = classify(ds);
+    var cls = [];
+    if (info.weekend) cls.push('weekend');
+    if (info.school) cls.push('school');
+    if (info.closed) cls.push('closed');
+    if (info.bank) cls.push('bank');
+    if (info.exam) cls.push('exam');
+    if (!info.inYear) cls.push('out');
+    if (ds === D.today) cls.push('today');
+    if (info.bookable) cls.push('work');
+
+    var slots = info.slots;
+    var solid = !info.closed && slots.am && slots.pm && slots.am.person === slots.pm.person;
+    var style = '';
+    var foot = '';
+    if (info.closed) {
+      foot = bothOffHtml();
+    } else if (solid) {
+      cls.push('booked');
+      style = ' style="background-color:' + person(slots.am.person).colour + '"';
+      foot = '<span class="foot tag">' + esc(slots.am.person) + '</span>';
+    } else if (slots.am || slots.pm) {
+      cls.push('split');
+      foot = splitHtml(slots);
+    }
+    return { cls: cls, style: style, foot: foot, info: info, dayNum: dayNum };
+  }
+
+  function dayButton(kind, ds, dayNum, extra) {
+    var painted = paint(ds, dayNum);
+    var cls = painted.cls.slice();
+    cls.unshift(kind);
+    var lbl = extra && painted.info.lbl ? '<span class="lbl">' + esc(painted.info.lbl) + '</span>' : '';
+    return '<button type="button" class="' + cls.join(' ') + '"' + painted.style +
+      ' data-date="' + ds + '" data-bookable="' + (painted.info.bookable ? '1' : '0') +
+      '" data-label="' + esc(painted.info.label) + '" title="' + esc(painted.info.label) + '">' +
+      '<span class="num">' + dayNum + '</span>' + lbl + painted.foot + '</button>';
+  }
+
+  function renderCal() {
+    var yearBtn = document.getElementById('modeYear');
+    var monthBtn = document.getElementById('modeMonth');
+    yearBtn.className = mode === 'year' ? 'on' : '';
+    monthBtn.className = mode === 'month' ? 'on' : '';
+    yearBtn.setAttribute('aria-pressed', mode === 'year' ? 'true' : 'false');
+    monthBtn.setAttribute('aria-pressed', mode === 'month' ? 'true' : 'false');
+    document.getElementById('prev').hidden = mode !== 'month';
+    document.getElementById('next').hidden = mode !== 'month';
+    if (mode === 'year') renderYear();
+    else renderMonth();
+  }
+
+  function renderYear() {
+    document.getElementById('title').textContent = pretty(D.yearStart) + ' – ' + pretty(D.yearEnd);
+    var cal = document.getElementById('cal');
+    cal.className = 'yeargrid';
+    if (!D.yearMonths || !D.yearMonths.length) {
+      cal.innerHTML = '<p class="hint">Check the holiday year start and end on the Settings tab.</p>';
+      return;
+    }
+    cal.innerHTML = D.yearMonths.map(function (month) {
+      var bits = ['<section class="month" style="--cols:' + month.columns + '">',
+        '<h3 class="mh">' + esc(month.title) + '</h3>', '<div class="mgrid">'];
+      month.rows.forEach(function (row, ri) {
+        bits.push('<div class="yl' + (ri >= 5 ? ' we' : '') + '" title="' + DOW_NAMES[ri] + '">' + row.label + '</div>');
+        row.cells.forEach(function (cell) {
+          if (!cell) bits.push('<div class="yc blank"></div>');
+          else bits.push(dayButton('yc', cell.date, cell.day, false));
+        });
+      });
+      bits.push('</div></section>');
+      return bits.join('');
+    }).join('');
+  }
+
+  function renderMonth() {
+    document.getElementById('title').textContent = MONTHS[view.m] + ' ' + view.y;
+    var cal = document.getElementById('cal');
+    cal.className = 'grid';
+    var html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function (d) {
+      return '<div class="dow">' + d + '</div>';
+    }).join('');
+    var first = new Date(Date.UTC(view.y, view.m, 1));
+    var offset = (first.getUTCDay() + 6) % 7;
+    var count = new Date(Date.UTC(view.y, view.m + 1, 0)).getUTCDate();
+    for (var i = 0; i < offset; i++) html += '<div class="day empty"></div>';
+    for (var d = 1; d <= count; d++) html += dayButton('day', key(view.y, view.m, d), d, true);
+    cal.innerHTML = html;
+  }
+
+  function swatch(bg, text) {
+    return '<span><i class="sw" style="background:' + bg + '"></i>' + text + '</span>';
   }
 
   function renderLegend() {
-    var items = D.people.map(function (p) { return '<span><i class="sw" style="background:' + p.colour + '"></i>' + esc(p.name) + '</span>'; });
-    items.push('<span><i class="sw" style="background:var(--school)"></i>Half term / school holiday</span>');
-    items.push('<span><i class="sw" style="background:var(--bank)"></i>Bank holiday</span>');
-    items.push('<span><i class="sw" style="background:var(--closed)"></i>Christmas closure</span>');
-    items.push('<span><i class="sw" style="background:var(--exam)"></i>Exam season (orange line)</span>');
-    items.push('<span>Left half = morning, right half = afternoon</span>');
+    var items = D.people.map(function (p) {
+      return swatch(p.colour, esc(p.name));
+    });
+    items.push(swatch('var(--school)', 'School holiday / half term'));
+    items.push(swatch('var(--bank)', 'Bank holiday'));
+    items.push(swatch('var(--closed)', 'Christmas closure'));
+    items.push('<span><i class="sw both-sw">' + D.people.map(function (p) {
+      return '<b style="background:' + p.colour + '"></b>';
+    }).join('') + '</i>Both off (closure)</span>');
+    items.push('<span><i class="sw exam-sw"></i>Exam season</span>');
+    items.push('<span><i class="sw today-sw"></i>Today</span>');
+    items.push('<span><i class="sw weekend-sw"></i>Weekend</span>');
+    if (D.people.length) {
+      var left = D.people[0].colour;
+      var right = D.people.length > 1 ? D.people[1].colour : '#e2e8f0';
+      items.push('<span><i class="sw split-sw"><b style="background:' + left + '"></b><b style="background:' + right + '"></b></i>Left morning, right afternoon</span>');
+    }
     document.getElementById('legend').innerHTML = items.join('');
   }
 
   function renderUpcoming() {
     var list = D.bookings.filter(function (b) { return b.date >= D.today; })
       .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-    document.getElementById('upcoming').innerHTML = list.length ? list.map(bookingRow).join('') : '<div style="color:#64748b;font-size:14px">Nothing booked yet.</div>';
+    var note = (D.closure && D.closure.hours > 0)
+      ? '<div class="hint">Christmas closure (' + hrs(D.closure.hours) + ', ' + dayWord(D.closure.days) + ') is included in Booked. It is not a row you can cancel.</div>'
+      : '';
+    var rows = list.length ? list.map(bookingRow).join('') : '<div style="color:#64748b;font-size:14px">Nothing booked yet.</div>';
+    document.getElementById('upcoming').innerHTML = note + rows;
   }
 
   function bookingRow(b) {
@@ -238,8 +573,15 @@
     var part = b.part === 'Full' ? 'Full day' : b.part === 'AM' ? 'Morning' : 'Afternoon';
     return '<div class="row"><span><i class="dot" style="background:' + p.colour + '"></i>' + esc(p.name) + ' · ' + nice(b.date) + ' · ' + part +
       (b.note ? ' · <span style="color:#64748b">' + esc(b.note) + '</span>' : '') + '</span>' +
-      '<button class="x" onclick="cancel(\'' + b.id + '\')">Cancel</button></div>';
+      '<button type="button" class="x" onclick="cancel(\'' + String(b.id).replace(/'/g, '') + '\')">Cancel</button></div>';
   }
+
+  document.getElementById('cal').addEventListener('click', function (ev) {
+    var el = ev.target.closest('[data-date]');
+    if (!el) return;
+    if (el.getAttribute('data-bookable') === '1') openForm(el.getAttribute('data-date'));
+    else if (el.getAttribute('data-label')) toast(el.getAttribute('data-label'));
+  });
 
   function openForm(ds) {
     var p = person(me);
@@ -253,17 +595,23 @@
     document.getElementById('fErr').textContent = '';
     var existing = D.bookings.filter(function (b) { return b.date === ds; });
     document.getElementById('fExisting').innerHTML = existing.length ? '<b>Already booked that day:</b>' + existing.map(bookingRow).join('') : '';
+    showHours();
     checkExam();
     document.getElementById('overlay').classList.add('show');
   }
   function closeForm() { document.getElementById('overlay').classList.remove('show'); }
-  function showHours() {}
+  function showHours() {
+    if (!D) return;
+    var part = document.getElementById('fPart').value;
+    var h = part === 'Full' ? D.hoursFull : D.hoursFull / 2;
+    document.getElementById('fHours').textContent = hrs(h) + ' per day';
+  }
 
   function checkExam() {
     var s = document.getElementById('fStart').value, e = document.getElementById('fEnd').value || s;
     var hit = false;
-    if (s) {
-      var d = new Date(s + 'T12:00:00'), end = new Date(e + 'T12:00:00');
+    if (s && D) {
+      var d = new Date(s + 'T12:00:00'), end = new Date((e || s) + 'T12:00:00');
       for (var i = 0; d <= end && i < 400; i++) {
         var ds = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
         if (inExam(ds)) { hit = true; break; }
@@ -297,6 +645,8 @@
     google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
       .withFailureHandler(function (e) { alert(e.message || e); }).cancelBooking(id);
   }
+
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeForm(); });
 
   load();
 </script>

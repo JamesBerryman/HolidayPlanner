@@ -1,0 +1,14 @@
+{
+  "name": "office-holiday-planner",
+  "private": true,
+  "description": "Office holiday planner for James B and James W. The app itself runs in Google Apps Script.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.16.0"
+  }
+}
