@@ -95,7 +95,7 @@ async function main() {
   try {
     const page = await browser.newPage();
     page.on('pageerror', function (err) { console.log('PAGEERROR', err.message); });
-    await page.setViewport({ width: 1123, height: 794, deviceScaleFactor: 2 });
+    await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 2 });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.yeargrid .month');
     await page.emulateMediaType('print');
@@ -106,7 +106,7 @@ async function main() {
     const cols = await page.$eval('.yeargrid', function (el) {
       return getComputedStyle(el).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
     });
-    if (cols !== 4) throw new Error('Print layout should be 4 columns, saw ' + cols);
+    if (cols !== 3) throw new Error('Print layout should be 3 columns, saw ' + cols);
     const hidden = await page.$eval('.list', function (el) { return getComputedStyle(el).display; });
     if (hidden !== 'none') throw new Error('Upcoming list should be hidden when printing, display=' + hidden);
     const clash = await page.$eval('[data-date="2026-11-12"]', function (el) { return el.className; });
@@ -120,8 +120,12 @@ async function main() {
     });
     fs.copyFileSync(pdfPath, pdfCopy);
     const pages = pdfPageCount(pdfPath);
-    console.log('pdf pages', pages, 'summary', summary);
-    if (pages < 1 || pages > 2) throw new Error('Expected 1 or 2 printed pages, saw ' + pages);
+    const media = fs.readFileSync(pdfPath).toString('latin1').match(/\/MediaBox\s*\[([^\]]+)\]/);
+    const box = media ? media[1].trim().split(/\s+/).map(Number) : [];
+    const portrait = box.length === 4 && box[3] > box[2];
+    console.log('pdf pages', pages, 'mediabox', box.join(' '), 'summary', summary);
+    if (pages !== 1) throw new Error('Portrait year should fit on 1 page, saw ' + pages);
+    if (!portrait) throw new Error('Expected a portrait page');
 
     await page.screenshot({ path: path.join(artifacts, 'print_year_preview.png'), fullPage: true });
     await page.screenshot({ path: path.join(docs, 'print-year-preview.png'), fullPage: true });

@@ -45,7 +45,7 @@ function setupSheet() {
   makeSheet_(ss, SHEET_SETTINGS, ['Setting', 'Value', 'Notes'], [
     ['Holiday year start', '2026-09-01', 'First day of the holiday year (yyyy-mm-dd)'],
     ['Holiday year end', '2027-08-31', 'Last day of the holiday year (yyyy-mm-dd)'],
-    ['Hours per full day', '8', '8am-4pm. Change to 7.5 if there is an unpaid 30 min break'],
+    ['Hours per full day', '7.4', '8am to 4pm, minus lunch. That is 37 hours a week. Use 7.5 only if you prefer that figure.'],
     ['Exam season start', '05-01', 'mm-dd (1 May)'],
     ['Exam season end', '06-30', 'mm-dd (30 June)'],
     ['Christmas closure days deducted', '2', 'Full days taken off each person once per holiday year. The employer covers the rest, including 3 free days.']
@@ -78,7 +78,7 @@ function setupSheet() {
   ]);
 
   makeSheet_(ss, SHEET_BOOKINGS,
-    ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at', 'Clash override'], []);
+    ['ID', 'Person', 'Date', 'Part', 'Hours', 'Note', 'Exam override', 'Booked at', 'Clash override', 'Group ID'], []);
 
   const blank = ss.getSheetByName('Sheet1');
   if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
@@ -154,13 +154,24 @@ function closureDays_(value) {
   return n;
 }
 
+/** Two decimal places is enough for 7.4 and for 7.5, and it drops binary noise. */
+function roundHours_(n) {
+  const x = Math.round(Number(n) * 100) / 100;
+  return x === 0 ? 0 : x;
+}
+
+/** "14.8" or "37", never 22.200000000000003. */
+function hoursText_(n) {
+  return roundHours_(n).toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
 function getSettings_() {
   const s = {};
   readTable_(SHEET_SETTINGS).forEach(function (r) { s[String(r['Setting']).trim()] = r['Value']; });
   return {
     yearStart: ds_(s['Holiday year start']),
     yearEnd: ds_(s['Holiday year end']),
-    hoursFull: Number(s['Hours per full day']) || 8,
+    hoursFull: roundHours_(Number(s['Hours per full day']) || 7.4),
     examStart: md_(s['Exam season start'] || '05-01'),
     examEnd: md_(s['Exam season end'] || '06-30'),
     closureDays: closureDays_(s['Christmas closure days deducted'])
@@ -180,40 +191,166 @@ function closureDeduction_(settings, keyDates) {
   });
   if (!overlaps) return { applies: false, days: 0, hours: 0 };
   const days = settings.closureDays;
-  return { applies: true, days: days, hours: days * settings.hoursFull };
+  return { applies: true, days: days, hours: roundHours_(days * settings.hoursFull) };
 }
 
 /**
- * Older Bookings tabs do not have a "Clash override" column.
- * Add the header on the end. Existing rows are left alone: a blank cell means no.
+ * Older Bookings tabs are missing columns added later.
+ * Add each missing header on the end. Existing cells stay where they are.
  * Opening the page is enough. You do not need to edit the Sheet by hand.
+ * A blank Clash override means no. A blank Group ID is filled in below.
  */
 function ensureBookingsColumns_(sh) {
   if (!sh) return;
   const width = Math.max(sh.getLastColumn(), 1);
   const headers = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
   while (headers.length && !headers[headers.length - 1]) headers.pop();
-  if (headers.indexOf('Clash override') !== -1) return;
-  sh.getRange(1, headers.length + 1).setNumberFormat('@').setValues([['Clash override']]);
+  ['Clash override', 'Group ID'].forEach(function (name) {
+    if (headers.indexOf(name) !== -1) return;
+    sh.getRange(1, headers.length + 1).setNumberFormat('@').setValues([[name]]);
+    headers.push(name);
+  });
+}
+
+/** Weekends, bank holidays and the Christmas closure are not working days. */
+function isBlockedDay_(ds, keyDates) {
+  const dow = dayOfWeek_(ds);
+  if (dow === 0 || dow === 6) return true;
+  return keyDates.some(function (k) {
+    return (k.type === TYPE_BANK || k.type === TYPE_CLOSED) && ds >= k.start && ds <= k.end;
+  });
+}
+
+/** The next day someone would actually be in the office. Friday leads to Monday. */
+function nextWorkingDay_(ds, keyDates) {
+  let d = addDays_(ds, 1);
+  for (let guard = 0; guard < 40 && isBlockedDay_(d, keyDates); guard++) d = addDays_(d, 1);
+  return d;
+}
+
+/**
+ * Old rows have no Group ID. Give the same id to consecutive working days
+ * that belong to the same person, with the same part and the same note.
+ * A weekend or bank holiday in between does not split them. A missed working
+ * day does. Rows that already have an id are left alone.
+ */
+function assignMissingGroupIds_(sh, keyDates) {
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return;
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const col = headers.indexOf('Group ID');
+  const personCol = headers.indexOf('Person');
+  const dateCol = headers.indexOf('Date');
+  const partCol = headers.indexOf('Part');
+  const noteCol = headers.indexOf('Note');
+  if (col < 0 || personCol < 0 || dateCol < 0 || partCol < 0) return;
+  const pending = [];
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i].join('')).trim() === '') continue;
+    if (String(values[i][col] || '').trim()) continue;
+    pending.push({
+      row: i + 1,
+      person: String(values[i][personCol]).trim(),
+      date: ds_(values[i][dateCol]),
+      part: String(values[i][partCol]).trim(),
+      note: noteCol < 0 ? '' : String(values[i][noteCol] || '').trim()
+    });
+  }
+  if (!pending.length) return;
+  pending.sort(function (a, b) {
+    if (a.person !== b.person) return a.person < b.person ? -1 : 1;
+    if (a.part !== b.part) return a.part < b.part ? -1 : 1;
+    if (a.note !== b.note) return a.note < b.note ? -1 : 1;
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return 0;
+  });
+  let group = [];
+  function flush() {
+    if (!group.length) return;
+    const id = Utilities.getUuid().slice(0, 8);
+    group.forEach(function (item) {
+      sh.getRange(item.row, col + 1).setNumberFormat('@').setValues([[id]]);
+    });
+    group = [];
+  }
+  pending.forEach(function (item) {
+    const prev = group[group.length - 1];
+    const broken = prev && (prev.person !== item.person || prev.part !== item.part || prev.note !== item.note || nextWorkingDay_(prev.date, keyDates) !== item.date);
+    if (!prev || broken) flush();
+    group.push(item);
+  });
+  flush();
+}
+
+/**
+ * If a cancel took the middle out of a block, split what is left into
+ * separate bookings. The first stretch keeps its id. A normal block,
+ * with only weekends and bank holidays in the gaps, is left as it is.
+ */
+function tidyGroups_(sh, keyDates) {
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return;
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const col = headers.indexOf('Group ID');
+  const personCol = headers.indexOf('Person');
+  const dateCol = headers.indexOf('Date');
+  const partCol = headers.indexOf('Part');
+  const noteCol = headers.indexOf('Note');
+  if (col < 0 || dateCol < 0) return;
+  const groups = {};
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i].join('')).trim() === '') continue;
+    const gid = String(values[i][col] || '').trim();
+    if (!gid) continue;
+    if (!groups[gid]) groups[gid] = [];
+    groups[gid].push({
+      row: i + 1,
+      person: personCol < 0 ? '' : String(values[i][personCol]).trim(),
+      date: ds_(values[i][dateCol]),
+      part: partCol < 0 ? '' : String(values[i][partCol]).trim(),
+      note: noteCol < 0 ? '' : String(values[i][noteCol] || '').trim()
+    });
+  }
+  Object.keys(groups).forEach(function (gid) {
+    const items = groups[gid].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    let runStart = 0;
+    for (let i = 1; i <= items.length; i++) {
+      const prev = items[i - 1];
+      const cur = items[i];
+      const broken = !cur || prev.person !== cur.person || prev.part !== cur.part || prev.note !== cur.note || nextWorkingDay_(prev.date, keyDates) !== cur.date;
+      if (!broken) continue;
+      if (runStart > 0) {
+        const id = Utilities.getUuid().slice(0, 8);
+        for (let j = runStart; j < i; j++) {
+          sh.getRange(items[j].row, col + 1).setNumberFormat('@').setValues([[id]]);
+        }
+      }
+      runStart = i;
+    }
+  });
 }
 
 /** Everything the page needs. Called by the web page. */
-function getData() {
-  const bookSh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
-  if (bookSh) ensureBookingsColumns_(bookSh);
-  const s = getSettings_();
-  const bookings = readTable_(SHEET_BOOKINGS).map(function (b) {
+function readBookings_() {
+  return readTable_(SHEET_BOOKINGS).map(function (b) {
     return {
       id: String(b['ID']),
+      groupId: String(b['Group ID'] || '').trim(),
       person: String(b['Person']).trim(),
       date: ds_(b['Date']),
       part: String(b['Part']).trim(),
-      hours: Number(b['Hours']) || 0,
+      hours: roundHours_(Number(b['Hours']) || 0),
       note: String(b['Note'] || ''),
       examOverride: String(b['Exam override']).toUpperCase() === 'TRUE',
       clashOverride: String(b['Clash override']).toUpperCase() === 'TRUE'
     };
   });
+}
+
+function getData() {
+  const bookSh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
+  if (bookSh) ensureBookingsColumns_(bookSh);
+  const s = getSettings_();
   const keyDates = readTable_(SHEET_DATES).map(function (d) {
     return {
       type: String(d['Type']).trim(),
@@ -222,6 +359,11 @@ function getData() {
       name: String(d['Name'] || '')
     };
   });
+  if (bookSh) {
+    assignMissingGroupIds_(bookSh, keyDates);
+    tidyGroups_(bookSh, keyDates);
+  }
+  const bookings = readBookings_();
   const closure = closureDeduction_(s, keyDates);
   const people = readTable_(SHEET_PEOPLE).map(function (p) {
     const code = String(p['Code']).trim();
@@ -230,14 +372,14 @@ function getData() {
       .filter(function (b) { return b.person === code && b.date >= s.yearStart && b.date <= s.yearEnd; })
       .reduce(function (sum, b) { return sum + b.hours; }, 0);
     // Booked includes the one-off Christmas closure deduction.
-    const booked = holidayHours + closure.hours;
+    const booked = roundHours_(holidayHours + closure.hours);
     return {
       code: code,
       name: String(p['Name']),
       colour: String(p['Colour'] || '#64748b'),
       allowance: allowance,
       booked: booked,
-      remaining: allowance - booked
+      remaining: roundHours_(allowance - booked)
     };
   });
   return Object.assign({}, s, {
@@ -373,7 +515,7 @@ function bookHoliday(req) {
     if (start < data.yearStart || end > data.yearEnd) {
       throw new Error('Dates must be inside the holiday year (' + data.yearStart + ' to ' + data.yearEnd + ').');
     }
-    const hoursEach = part === 'Full' ? data.hoursFull : data.hoursFull / 2;
+    const hoursEach = roundHours_(part === 'Full' ? data.hoursFull : data.hoursFull / 2);
     const note = String(req.note || '').trim();
     const problems = [];
     const days = [];
@@ -412,22 +554,35 @@ function bookHoliday(req) {
     }
     if (examHit && !note) throw new Error('Please add a note saying who agreed the exam season exception.');
 
-    const total = days.length * hoursEach;
-    if (total > person.remaining) {
-      throw new Error('That needs ' + total + ' hours but ' + person.name + ' only has ' + person.remaining + ' left.');
+    const total = roundHours_(days.length * hoursEach);
+    if (total > roundHours_(person.remaining)) {
+      throw new Error('That needs ' + hoursText_(total) + ' hours but ' + person.name + ' only has ' + hoursText_(person.remaining) + ' left.');
     }
 
     const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
     const clashOn = {};
     clashes.forEach(function (d) { clashOn[d] = true; });
-    const rows = days.map(function (d) {
-      return [
-        Utilities.getUuid().slice(0, 8), person.code, d, part, String(hoursEach), note,
-        (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE', now,
-        clashOn[d] ? 'TRUE' : 'FALSE'
-      ];
-    });
+    const groupId = Utilities.getUuid().slice(0, 8);
     const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
+    ensureBookingsColumns_(sh);
+    const width = Math.max(sh.getLastColumn(), 1);
+    const headers = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+    while (headers.length && !headers[headers.length - 1]) headers.pop();
+    const rows = days.map(function (d) {
+      const record = {
+        'ID': Utilities.getUuid().slice(0, 8),
+        'Person': person.code,
+        'Date': d,
+        'Part': part,
+        'Hours': String(hoursEach),
+        'Note': note,
+        'Exam override': (examHit && (d.slice(5) >= data.examStart && d.slice(5) <= data.examEnd)) ? 'TRUE' : 'FALSE',
+        'Booked at': now,
+        'Clash override': clashOn[d] ? 'TRUE' : 'FALSE',
+        'Group ID': groupId
+      };
+      return headers.map(function (h) { return record[h] !== undefined ? record[h] : ''; });
+    });
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows);
     SpreadsheetApp.flush();
     return getData();
@@ -436,7 +591,7 @@ function bookHoliday(req) {
   }
 }
 
-/** Cancels one booked day. Called by the web page. The Christmas closure deduction is not a booking, so it cannot be cancelled here. */
+/** Cancels one booked day. Called from that day's booking form. The rest of the group stays. */
 function cancelBooking(id) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -446,6 +601,72 @@ function cancelBooking(id) {
     for (let i = ids.length - 1; i >= 1; i--) {
       if (String(ids[i][0]) === String(id)) { sh.deleteRow(i + 1); break; }
     }
+    SpreadsheetApp.flush();
+    return getData();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Cancels every day in one booking. Called from Upcoming holiday.
+ * Rows are deleted from the bottom of the sheet upwards so each delete
+ * does not shift a row we have not looked at yet.
+ */
+function cancelGroup(groupId) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const gid = String(groupId || '').trim();
+    if (!gid) throw new Error('Choose a booking to cancel.');
+    const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
+    const values = sh.getDataRange().getValues();
+    const headers = values[0].map(function (h) { return String(h).trim(); });
+    const col = headers.indexOf('Group ID');
+    if (col < 0) throw new Error('The Bookings tab has no Group ID column. Reload the page and try again.');
+    for (let i = values.length - 1; i >= 1; i--) {
+      if (String(values[i][col] || '').trim() === gid) sh.deleteRow(i + 1);
+    }
+    SpreadsheetApp.flush();
+    return getData();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Cancels this person's booked days between two dates, including when that
+ * is only part of a longer block. Other people's rows are left alone.
+ * req = { person:'JB', start:'2027-02-22', end:'2027-02-26' }
+ */
+function cancelDates(req) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const who = String(req && req.person || '').trim();
+    const start = String(req && req.start || '');
+    const end = String(req && (req.end || req.start) || '');
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    if (!who) throw new Error('Pick who the dates belong to first.');
+    if (!re.test(start) || !re.test(end)) throw new Error('Please choose valid dates.');
+    if (end < start) throw new Error('The end date is before the start date.');
+    const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_BOOKINGS);
+    const values = sh.getDataRange().getValues();
+    const headers = values[0].map(function (h) { return String(h).trim(); });
+    const personCol = headers.indexOf('Person');
+    const dateCol = headers.indexOf('Date');
+    if (personCol < 0 || dateCol < 0) throw new Error('The Bookings tab is missing columns. Reload the page and try again.');
+    let removed = 0;
+    for (let i = values.length - 1; i >= 1; i--) {
+      if (String(values[i].join('')).trim() === '') continue;
+      const person = String(values[i][personCol]).trim();
+      const date = ds_(values[i][dateCol]);
+      if (person === who && date >= start && date <= end) {
+        sh.deleteRow(i + 1);
+        removed++;
+      }
+    }
+    if (!removed) throw new Error('There are no booked days to cancel in that range.');
     SpreadsheetApp.flush();
     return getData();
   } finally {
