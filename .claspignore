@@ -1,0 +1,11 @@
+# Only the Apps Script project files are pushed. Everything else stays on your computer.
+node_modules/**
+test/**
+preview/**
+docs/**
+.git/**
+*.md
+package.json
+package-lock.json
+.gitignore
+.clasp.json.example
