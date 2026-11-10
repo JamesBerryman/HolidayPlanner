@@ -12,7 +12,7 @@ The page opens on a year view for the holiday year (September to August by defau
 
 Work is 8am to 4pm, Monday to Friday.
 
-- A full day uses **Hours per full day** from the Settings tab. A new sheet starts at **7.4** (8am to 4pm, minus lunch, 37 hours a week). A morning or an afternoon is half of that, so 3.7 hours. The page rounds totals to a decimal place, so you see 3.7h and 14.8h rather than a long trail of digits. If your sheet already has a number, that number is left as it is.
+- A full day uses **Hours per full day** from the Settings tab. A new sheet starts at **7.4** (8am to 4pm, minus lunch, 37 hours a week). A morning or an afternoon is half of that, so 3.7 hours. Booked hours follow that setting even for days you booked earlier. The Hours column on Bookings is updated to match when you open the page. Totals are rounded, so you see 3.7h and 14.8h rather than a long trail of digits. If your sheet already has a number in Hours per full day, that number is left as it is.
 - Each person's allowance for the year is **Allowance hours** on the People tab. It changes every year, so you type it in. The cards at the top show hours booked, hours left, and the same amounts in days.
 - You cannot both be off at the same time, because someone has to be in. One of you taking the morning and the other the afternoon on the same day is fine.
 - If someone has approved you both being off, the form names who is already away and on which days. Tick **Both off approved** and write who approved it in the note. You still cannot book over your own holiday. Those days are ringed on the calendar and the note shows in Upcoming holiday.
@@ -77,6 +77,8 @@ If your Sheet was created before the Christmas closure setting existed, run `set
 The **Year** view is the default. **Month** switches to one month at a time. On a phone the months stack in one column. On a wider screen they sit in two or three columns.
 
 **Print year** (or Ctrl/Cmd+P while the page is focused) prints the year. Portrait A4 is the default, with the months in three columns and four rows, the same shape as the year on screen. Landscape is the other choice beside the button. The Google page wraps this app in a frame, and printing from inside that frame does not show the calendar, so the button opens a new browser tab and prints from there. Allow pop-ups if the browser asks. The printout has the title, the holiday-year dates, a short line of booked and remaining hours for each person, the legend, and the twelve months. Buttons, the booking form and the upcoming list stay off the paper unless you tick **Include upcoming list**. Colours are kept. A month is not split across two pages.
+
+While the Sheet is loading you see "Loading holidays…". Saving or cancelling shows a short bar at the top and the buttons wait until that finishes.
 
 Tap a working day to book it. You can set an end date to book a range. Weekends and blocked days inside the range are skipped. Half days show as a split cell: left is the morning, right is the afternoon.
 

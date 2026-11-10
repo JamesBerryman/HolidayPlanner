@@ -206,6 +206,30 @@
   .primary { color: #fff; }
   .err { color: #b91c1c; font-size: 13px; white-space: pre-line; margin-top: 8px; }
   .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: none; max-width: 90vw; text-align: center; z-index: 2; }
+  .loading {
+    position: fixed; inset: 0; z-index: 30;
+    background: rgba(248, 250, 252, .94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    font-weight: 700; color: #0f172a;
+  }
+  .loading[hidden] { display: none; }
+  .spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid #e2e8f0; border-top-color: #0f172a;
+    animation: spin .8s linear infinite;
+  }
+  .spinner.sm { width: 14px; height: 14px; border-width: 2px; border-top-color: #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .busy {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 25;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #0f172a; color: #fff; font-size: 13px; font-weight: 700;
+    padding: 7px 12px;
+  }
+  .busy[hidden] { display: none !important; }
+  body.is-busy button,
+  body.is-busy input,
+  body.is-busy select { pointer-events: none; }
   .existing { font-size: 13px; margin-top: 8px; }
 
   @media (min-width: 700px) {
@@ -236,7 +260,7 @@
   html, body { background: #fff !important; margin: 0; color: #0f172a; }
   body.print-landscape { page: landscapeSheet; }
   .wrap { max-width: none !important; padding: 0 !important; }
-  .no-print, .overlay, .msg, .x { display: none !important; }
+  .no-print, .overlay, .msg, .x, .loading, .busy { display: none !important; }
   .print-only { display: block !important; }
   .print-head { margin: 0 0 2mm; }
   .print-head h1 { font-size: 13pt; margin: 0; }
@@ -267,6 +291,14 @@
 </style>
 </head>
 <body>
+<div id="loading" class="loading no-print" role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <p>Loading holidays…</p>
+</div>
+<div id="busy" class="busy no-print" hidden role="status" aria-live="polite">
+  <span class="spinner sm"></span>
+  <span id="busyText">Saving…</span>
+</div>
 <div class="wrap">
   <div class="print-only print-head">
     <h1>Office Holiday Planner</h1>
@@ -274,7 +306,7 @@
     <p id="printSummary"></p>
   </div>
   <h1 class="no-print">Office Holiday Planner</h1>
-  <div class="cards no-print" id="cards">Loading…</div>
+  <div class="cards no-print" id="cards"></div>
 
   <div class="who no-print" id="who"></div>
   <p class="hint no-print">Tap a working day to book it. You can't both be off on the same working day unless that has been approved. Weekends, bank holidays and the Christmas closure are already covered.</p>
@@ -396,19 +428,49 @@
     return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay();
   }
 
+  var loaded = false;
+  var busy = false;
+
   function toast(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; setTimeout(function () { m.style.display = 'none'; }, 2500); }
-  function fail(e) { document.getElementById('cards').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; }
+  function fail(e) {
+    var gate = document.getElementById('loading');
+    if (gate) gate.hidden = true;
+    setBusy(false);
+    document.getElementById('cards').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>';
+  }
+
+  /** First visit uses the full-screen message. Later saves use the thin bar, and buttons do not accept another click. */
+  function setBusy(on, label) {
+    busy = !!on;
+    document.body.classList.toggle('is-busy', busy);
+    var gate = document.getElementById('loading');
+    var bar = document.getElementById('busy');
+    if (!loaded) {
+      if (gate) gate.hidden = !busy;
+      if (bar) bar.hidden = true;
+    } else {
+      if (gate) gate.hidden = true;
+      if (bar) {
+        bar.hidden = !busy;
+        var text = document.getElementById('busyText');
+        if (text && label) text.textContent = label;
+      }
+    }
+  }
 
   function load() {
     if (typeof google === 'undefined' || !google.script || !google.script.run) {
       fail({ message: 'Open the deployed web app link. This page cannot load the Sheet on its own.' });
       return;
     }
+    setBusy(true, 'Loading holidays…');
     google.script.run.withSuccessHandler(function (r) {
       D = r;
       if (!D.people.some(function (p) { return p.code === me; }) && D.people.length) me = D.people[0].code;
       if (!view) { var t = String(D.today || '2026-09-01').split('-').map(Number); view = { y: t[0], m: t[1] - 1 }; }
       render();
+      loaded = true;
+      setBusy(false);
       if (PRINT_MODE) setTimeout(printYear, 300);
     }).withFailureHandler(fail).getData();
   }
@@ -840,13 +902,15 @@
   }
 
   function submitForm() {
+    if (busy) return;
     var btn = document.getElementById('fGo');
-    btn.disabled = true; btn.textContent = 'Booking…';
+    btn.textContent = 'Booking…';
     document.getElementById('fErr').textContent = '';
+    setBusy(true, 'Saving holiday…');
     google.script.run.withSuccessHandler(function (r) {
-      D = r; btn.disabled = false; btn.textContent = 'Book'; closeForm(); render(); toast('Booked');
+      D = r; btn.textContent = 'Book'; setBusy(false); closeForm(); render(); toast('Booked');
     }).withFailureHandler(function (e) {
-      btn.disabled = false; btn.textContent = 'Book';
+      btn.textContent = 'Book'; setBusy(false);
       document.getElementById('fErr').textContent = String(e.message || e).replace(/^Error:\s*/, '');
     }).bookHoliday({
       person: me,
@@ -926,8 +990,10 @@
     D.bookings.forEach(function (b) { if (b.id === id) row = b; });
     var detail = row ? '1 day (' + hrs(row.hours) + ')' : 'this day';
     if (!confirm('Cancel ' + detail + '? Only this day is removed.')) return;
-    google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
-      .withFailureHandler(function (e) { alert(e.message || e); }).cancelBooking(id);
+    if (busy) return;
+    setBusy(true, 'Cancelling…');
+    google.script.run.withSuccessHandler(function (r) { D = r; setBusy(false); closeForm(); render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { setBusy(false); alert(e.message || e); }).cancelBooking(id);
   }
 
   function cancelThisBooking(groupId) {
@@ -937,8 +1003,10 @@
     var n = rows.length;
     var msg = 'Cancel this booking? ' + n + ' ' + (n === 1 ? 'day' : 'days') + ' (' + hrs(hours) + ') will be removed. Other bookings stay.';
     if (!confirm(msg)) return;
-    google.script.run.withSuccessHandler(function (r) { D = r; closeForm(); render(); toast('Cancelled'); })
-      .withFailureHandler(function (e) { alert(e.message || e); }).cancelGroup(groupId);
+    if (busy) return;
+    setBusy(true, 'Cancelling…');
+    google.script.run.withSuccessHandler(function (r) { D = r; setBusy(false); closeForm(); render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { setBusy(false); alert(e.message || e); }).cancelGroup(groupId);
   }
 
   function cancelDates() {
@@ -952,8 +1020,10 @@
     var n = rows.length;
     var msg = 'Cancel ' + n + ' ' + (n === 1 ? 'day' : 'days') + ' (' + hrs(hours) + ') for ' + person(me).name + '? Only those dates are removed.';
     if (!confirm(msg)) return;
-    google.script.run.withSuccessHandler(function (r) { D = r; render(); toast('Cancelled'); })
-      .withFailureHandler(function (e) { alert(e.message || e); }).cancelDates({ person: me, start: start, end: end });
+    if (busy) return;
+    setBusy(true, 'Cancelling…');
+    google.script.run.withSuccessHandler(function (r) { D = r; setBusy(false); render(); toast('Cancelled'); })
+      .withFailureHandler(function (e) { setBusy(false); alert(e.message || e); }).cancelDates({ person: me, start: start, end: end });
   }
 
   document.addEventListener('keydown', function (ev) {
