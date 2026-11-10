@@ -429,6 +429,34 @@ test('an old Bookings tab gains the Clash override column without losing rows', 
   assert.equal(newRow.note, 'Approved by Sam');
 });
 
+test('changing hours per day recalculates old bookings instead of keeping 8', () => {
+  const app = freshApp();
+  setSetting(app, 'Hours per full day', '8');
+  setAllowance(app, 'JB', '270,66');
+  const booked = book(app, { person: 'JB', start: '2026-11-02', end: '2026-12-11' });
+  assert.equal(booked.bookings.length, 30);
+  assert.equal(booked.bookings[0].hours, 8);
+  assert.equal(person(booked, 'JB').booked, 256);
+  assert.equal(person(booked, 'JB').allowance, 270.66);
+  assert.equal(person(booked, 'JB').remaining, 14.66);
+
+  setSetting(app, 'Hours per full day', '7.4');
+  const after = app.getData();
+  assert.equal(after.hoursFull, 7.4);
+  assert.equal(after.closure.hours, 14.8);
+  assert.equal(after.bookings.length, 30);
+  assert.ok(after.bookings.every(function (b) { return b.hours === 7.4; }));
+  assert.equal(person(after, 'JB').booked, 236.8);
+  assert.equal(person(after, 'JB').remaining, 33.86);
+  assert.equal(Math.round(person(after, 'JB').booked / after.hoursFull * 10) / 10, 32);
+  const stored = app.SpreadsheetApp.getActive().getSheetByName('Bookings').getDataRange().getValues();
+  const hoursCol = stored[0].indexOf('Hours');
+  assert.equal(stored[1][hoursCol], '7.4');
+
+  const again = app.getData();
+  assert.equal(person(again, 'JB').booked, 236.8);
+});
+
 test('the lock is taken for a booking and released even when it is refused', () => {
   const app = appWith({ JB: 80, JW: 80 });
   book(app, { person: 'JB', start: '2026-11-10', end: '2026-11-10' });

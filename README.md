@@ -12,7 +12,7 @@ The page opens on a year view for the holiday year (September to August by defau
 
 Work is 8am to 4pm, Monday to Friday.
 
-- A full day uses **Hours per full day** from the Settings tab. A new sheet starts at **7.4** (8am to 4pm, minus lunch, 37 hours a week). A morning or an afternoon is half of that, so 3.7 hours. The page rounds totals to a decimal place, so you see 3.7h and 14.8h rather than a long trail of digits. If your sheet already has a number, that number is left as it is.
+- A full day uses **Hours per full day** from the Settings tab. A new sheet starts at **7.4** (8am to 4pm, minus lunch, 37 hours a week). A morning or an afternoon is half of that, so 3.7 hours. Booked hours follow that setting even for days you booked earlier. The Hours column on Bookings is updated to match when you open the page. Totals are rounded, so you see 3.7h and 14.8h rather than a long trail of digits. If your sheet already has a number in Hours per full day, that number is left as it is.
 - Each person's allowance for the year is **Allowance hours** on the People tab. It changes every year, so you type it in. The cards at the top show hours booked, hours left, and the same amounts in days.
 - You cannot both be off at the same time, because someone has to be in. One of you taking the morning and the other the afternoon on the same day is fine.
 - If someone has approved you both being off, the form names who is already away and on which days. Tick **Both off approved** and write who approved it in the note. You still cannot book over your own holiday. Those days are ringed on the calendar and the note shows in Upcoming holiday.

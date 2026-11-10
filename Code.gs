@@ -154,10 +154,40 @@ function closureDays_(value) {
   return n;
 }
 
+/**
+ * Turns a Settings or People cell into a number.
+ * 7.4 and 7,4 both work. 1,234 is one thousand (a thousands comma).
+ * 1,234.56 and 1.234,56 both work. Anything else unreadable counts as 0.
+ */
+function parseNumber_(value) {
+  if (typeof value === 'number') return isFinite(value) ? value : 0;
+  let s = String(value == null ? '' : value).trim().replace(/\s+/g, '');
+  if (!s) return 0;
+  const comma = s.lastIndexOf(',');
+  const dot = s.lastIndexOf('.');
+  if (comma !== -1 && dot !== -1) {
+    if (comma > dot) s = s.replace(/\./g, '').replace(',', '.');
+    else s = s.replace(/,/g, '');
+  } else if (comma !== -1) {
+    const tail = s.slice(comma + 1);
+    if (s.split(',').length === 2 && tail.length > 0 && tail.length !== 3) s = s.replace(',', '.');
+    else s = s.replace(/,/g, '');
+  }
+  const n = Number(s);
+  return isFinite(n) ? n : 0;
+}
+
 /** Two decimal places is enough for 7.4 and for 7.5, and it drops binary noise. */
 function roundHours_(n) {
   const x = Math.round(Number(n) * 100) / 100;
   return x === 0 ? 0 : x;
+}
+
+/** A full day is the current setting. A half day is half of that. The old Hours cell is not used. */
+function hoursForPart_(part, hoursFull) {
+  const full = roundHours_(hoursFull);
+  if (part === 'AM' || part === 'PM') return roundHours_(full / 2);
+  return full;
 }
 
 /** "14.8" or "37", never 22.200000000000003. */
@@ -171,7 +201,7 @@ function getSettings_() {
   return {
     yearStart: ds_(s['Holiday year start']),
     yearEnd: ds_(s['Holiday year end']),
-    hoursFull: roundHours_(Number(s['Hours per full day']) || 7.4),
+    hoursFull: roundHours_(parseNumber_(s['Hours per full day']) || 7.4),
     examStart: md_(s['Exam season start'] || '05-01'),
     examEnd: md_(s['Exam season end'] || '06-30'),
     closureDays: closureDays_(s['Christmas closure days deducted'])
@@ -330,16 +360,40 @@ function tidyGroups_(sh, keyDates) {
   });
 }
 
+/**
+ * The Hours column is only a note of what we last calculated.
+ * Rewrite it when it does not match the current Hours per full day,
+ * so the Sheet agrees with the cards. Part is what actually counts.
+ */
+function syncStoredHours_(sh, hoursFull) {
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return;
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const partCol = headers.indexOf('Part');
+  const hoursCol = headers.indexOf('Hours');
+  if (partCol < 0 || hoursCol < 0) return;
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i].join('')).trim() === '') continue;
+    const part = String(values[i][partCol]).trim();
+    if (part !== 'Full' && part !== 'AM' && part !== 'PM') continue;
+    const want = hoursForPart_(part, hoursFull);
+    const have = roundHours_(parseNumber_(values[i][hoursCol]));
+    if (have === want) continue;
+    sh.getRange(i + 1, hoursCol + 1).setNumberFormat('@').setValues([[hoursText_(want)]]);
+  }
+}
+
 /** Everything the page needs. Called by the web page. */
-function readBookings_() {
+function readBookings_(hoursFull) {
   return readTable_(SHEET_BOOKINGS).map(function (b) {
+    const part = String(b['Part']).trim();
     return {
       id: String(b['ID']),
       groupId: String(b['Group ID'] || '').trim(),
       person: String(b['Person']).trim(),
       date: ds_(b['Date']),
-      part: String(b['Part']).trim(),
-      hours: roundHours_(Number(b['Hours']) || 0),
+      part: part,
+      hours: hoursForPart_(part, hoursFull),
       note: String(b['Note'] || ''),
       examOverride: String(b['Exam override']).toUpperCase() === 'TRUE',
       clashOverride: String(b['Clash override']).toUpperCase() === 'TRUE'
@@ -362,12 +416,13 @@ function getData() {
   if (bookSh) {
     assignMissingGroupIds_(bookSh, keyDates);
     tidyGroups_(bookSh, keyDates);
+    syncStoredHours_(bookSh, s.hoursFull);
   }
-  const bookings = readBookings_();
+  const bookings = readBookings_(s.hoursFull);
   const closure = closureDeduction_(s, keyDates);
   const people = readTable_(SHEET_PEOPLE).map(function (p) {
     const code = String(p['Code']).trim();
-    const allowance = Number(p['Allowance hours']) || 0;
+    const allowance = roundHours_(parseNumber_(p['Allowance hours']));
     const holidayHours = bookings
       .filter(function (b) { return b.person === code && b.date >= s.yearStart && b.date <= s.yearEnd; })
       .reduce(function (sum, b) { return sum + b.hours; }, 0);
