@@ -6,8 +6,6 @@ The page opens on a year view for the holiday year (September to August by defau
 
 ![Year view on a desktop](docs/screenshots/year-view-desktop.png)
 
-![Year view on a phone](docs/screenshots/year-view-mobile.png)
-
 ## How holiday is counted
 
 Work is 8am to 4pm, Monday to Friday.
